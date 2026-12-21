@@ -1,0 +1,20 @@
+name: fork-build
+on:
+  push:
+    branches: ['ci/**']
+permissions:
+  contents: read
+jobs:
+  open-tests:
+    strategy:
+      fail-fast: false
+      matrix: { try: [1, 2, 3] }
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+      - run: mkdir dist
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --no-fail-fast -- space::open space::sync
