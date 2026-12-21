@@ -225,6 +225,39 @@ fn a_cookie(domain: &str, name: &str, value: &str) -> cookies::Cookie {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_closed_profile_keeps_its_last_launch_and_run_time() {
+    let t = Team::new(&everything()).await;
+    let id = t.profile().await;
+    t.read().await;
+    // Its cookies read under a lease: no launch.
+    export_cookies(&t.team_id, &id).await.unwrap();
+    assert!(t.row(&id).await["last_launched_at"].is_null());
+
+    t.launch(&id).await.unwrap();
+    let start = std::time::Instant::now();
+    while t.row(&id).await["last_launched_at"].is_null() {
+        assert!(start.elapsed() < Duration::from_secs(10), "the team was not told of the launch");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    t.stop(&id).await;
+    let row = t.row(&id).await;
+    assert!(row["open_on"].is_null());
+    assert!(row["total_runtime_ms"].as_u64().unwrap() > 0, "{row}");
+
+    // The list and the one profile both show it, the settings read before or not.
+    t.read().await;
+    let at = format!("@{}", row["last_launched_at"]);
+    for _ in 0..2 {
+        let one = cache::profile_detail(&t.team_id, &id).await.unwrap();
+        assert_eq!(one.meta.last_launched_at.as_deref(), Some(at.as_str()));
+        assert_eq!(Some(one.meta.total_runtime_ms), row["total_runtime_ms"].as_u64());
+    }
+    let shown = cache::profiles(&t.team_id).into_iter().find(|m| m.id == id).unwrap();
+    assert_eq!(shown.last_launched_at.as_deref(), Some(at.as_str()));
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn a_closed_profile_is_sent_back_and_nothing_of_it_stays() {
     let t = Team::new(&everything()).await;
     let id = t.profile().await;
