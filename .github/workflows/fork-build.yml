@@ -1,0 +1,58 @@
+name: fork-build
+on:
+  push:
+    branches: ['ci/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            team-server/target
+          key: test-${{ hashFiles('**/Cargo.lock') }}
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+      - run: npm ci && npm run build:ui-kit
+      - run: npm run check
+      - name: team server tests
+        run: cargo test --locked --manifest-path team-server/Cargo.toml
+      - run: npm run build
+      - name: launcher tests
+        if: always()
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --no-fail-fast
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            team-server/target
+          key: win-${{ hashFiles('**/Cargo.lock') }}
+      - run: npm ci
+      - run: cargo test --locked --manifest-path team-server/Cargo.toml
+        shell: bash
+      - run: cargo build --release --locked --manifest-path team-server/Cargo.toml
+      - run: npx tauri build --no-bundle
+      - shell: bash
+        run: |
+          mkdir out
+          cp team-server/target/release/shardbrowser-team-server.exe out/
+          pkg=$(sed -n 's/^name *= *"\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          cp "src-tauri/target/release/$pkg.exe" out/ || cp "src-tauri/target/release/ShardBrowser Launcher.exe" out/
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: win-x64, path: out/* }
