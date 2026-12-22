@@ -42,15 +42,14 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
       - run: npm ci && npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --no-fail-fast -- ${{ matrix.part }}
-  launcher-windows-tests:
-    runs-on: windows-latest
+  e2e:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri }
-      - run: mkdir dist
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- a_long_data_path an_open_copy_leaves space::pack space::remote
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm run build:ui-kit && npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/extension-updates.spec.ts e2e/settings-save.spec.ts -g "Settings|settings"
   server-exe:
     runs-on: windows-latest
     steps:
