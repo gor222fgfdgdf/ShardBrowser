@@ -317,13 +317,16 @@ mod install_error_tests {
     /// Settings keep an engine only when told to; a file from before the switch updates.
     #[test]
     fn an_engine_is_held_only_when_settings_say_so() {
+        let _root = crate::store::test_root("engine-held").with_config();
+        assert!(!engine_held());
         let mut s = serde_json::to_value(crate::settings::load().unwrap()).unwrap();
+        let path = crate::store::settings_path().unwrap();
         s.as_object_mut().unwrap().remove("engine_auto_update");
-        let old: crate::settings::Settings = serde_json::from_value(s.clone()).unwrap();
-        assert!(old.engine_auto_update);
+        fs::write(&path, s.to_string()).unwrap();
+        assert!(!engine_held());
         s["engine_auto_update"] = serde_json::json!(false);
-        let off: crate::settings::Settings = serde_json::from_value(s).unwrap();
-        assert!(!off.engine_auto_update);
+        fs::write(&path, s.to_string()).unwrap();
+        assert!(engine_held());
     }
 
     #[test]
