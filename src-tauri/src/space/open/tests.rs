@@ -140,6 +140,14 @@ impl Team {
         let before = self.started().len();
         let out = crate::launch::launch_with(self.engine.clone(), id, false).await?;
         until("the browser up", Duration::from_secs(30), || self.started().len() > before).await;
+        // And the renewal that tells the team is over: a test that ages the lease next must not meet it.
+        // Not told at all where the server is out of reach.
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5)
+            && find(&Home::team(&self.team_id), id).is_some_and(|s| !s.state().told_launch)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         Ok(out)
     }
 
