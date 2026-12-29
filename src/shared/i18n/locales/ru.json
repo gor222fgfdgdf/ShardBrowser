@@ -922,6 +922,8 @@
   "inlineEditor.keepFocusLabel": "Всегда сообщать, что окно в фокусе",
   "inlineEditor.maximizedHelp": "Окно открывается по размеру экрана профиля, и сайты видят его развёрнутым, как у большинства людей. Если изменить размер окна, сайты увидят настоящий.",
   "inlineEditor.maximizedLabel": "Показывать окно развёрнутым",
+  "inlineEditor.rememberWindowHelp": "Когда браузер закрывается, размер окна становится размером профиля, и в следующий раз окно откроется таким же. Сайты видят этот размер.",
+  "inlineEditor.rememberWindowLabel": "Запоминать размер окна",
   "inlineEditor.languageAuto": "Авто (по прокси)",
   "inlineEditor.languageLabel": "Язык",
   "inlineEditor.latitudeLabel": "Широта",

@@ -5,8 +5,9 @@ import { SectionHeading } from "./SectionHeading";
 import type { FieldProps } from "./types";
 
 /// How the profile's window behaves, next to the screen it claims: focus, and
-/// on a desktop profile whether it looks maximized. Shown for every OS — unlike
-/// the resolution, nothing here depends on the host.
+/// on a desktop profile whether it looks maximized and whether it keeps the size
+/// it was left at. Shown for every OS — unlike the resolution, nothing here
+/// depends on the host.
 export function WindowFields({ f, u }: FieldProps) {
   const t = useT();
   return (
@@ -32,6 +33,14 @@ export function WindowFields({ f, u }: FieldProps) {
           />
           <p className="m-0 -mt-1 text-secondary text-text-soft-400">
             {t("inlineEditor.maximizedHelp")}
+          </p>
+          <Switch
+            label={t("inlineEditor.rememberWindowLabel")}
+            checked={f.remember_window}
+            onChange={(checked) => u("remember_window", checked)}
+          />
+          <p className="m-0 -mt-1 text-secondary text-text-soft-400">
+            {t("inlineEditor.rememberWindowHelp")}
           </p>
         </>
       )}

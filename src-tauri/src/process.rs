@@ -172,11 +172,11 @@ impl Tracker {
             match exit {
                 ExitHook::Remote(hand) => hand.closed().await,
                 ExitHook::Synced(hand) => {
-                    after_exit(&profile_id, &ExitHook::Local, started_at.elapsed().as_millis() as u64);
+                    after_exit(&profile_id, &ExitHook::Local, started_at.elapsed().as_millis() as u64, &udd);
                     hand.closed().await;
                 }
                 ExitHook::Sealed(open) => {
-                    after_exit(&profile_id, &ExitHook::Local, started_at.elapsed().as_millis() as u64);
+                    after_exit(&profile_id, &ExitHook::Local, started_at.elapsed().as_millis() as u64, &udd);
                     let id = profile_id.clone();
                     match tokio::task::spawn_blocking(move || open.seal()).await {
                         Ok(Ok(())) => {}
@@ -185,7 +185,7 @@ impl Tracker {
                     }
                 }
                 local => {
-                    after_exit(&profile_id, &local, started_at.elapsed().as_millis() as u64);
+                    after_exit(&profile_id, &local, started_at.elapsed().as_millis() as u64, &udd);
                 }
             }
         });
@@ -545,7 +545,7 @@ fn lock_holder_pid(_udd: &Path) -> Option<u32> {
 /// then would land in a folder that is on its way out, or bring a removed
 /// profile back. A temporary profile left behind is swept at the next start
 /// (`purge_temporary`). Returns whether it ran.
-fn after_exit(profile_id: &str, exit: &ExitHook, elapsed_ms: u64) -> bool {
+fn after_exit(profile_id: &str, exit: &ExitHook, elapsed_ms: u64, udd: &Path) -> bool {
     if crate::migrate::in_progress() {
         eprintln!("[launcher] {profile_id} closed while the data is being moved or reset; nothing written");
         return false;
@@ -555,6 +555,12 @@ fn after_exit(profile_id: &str, exit: &ExitHook, elapsed_ms: u64) -> bool {
         ExitHook::Local => {
             if let Err(e) = crate::space::profile::add_runtime(profile_id, elapsed_ms) {
                 eprintln!("[launcher] add_runtime({profile_id}) failed: {e}");
+            }
+            // The size the window was left at, for a profile that keeps it (#280).
+            match crate::space::profile::keep_window_size(profile_id, udd) {
+                Ok(true) => eprintln!("[launcher] {profile_id}: kept the window's size for the next start"),
+                Ok(false) => {}
+                Err(e) => eprintln!("[launcher] {profile_id}: could not keep the window's size: {e:#}"),
             }
         }
         // Tear down temporary profile (config + udd) on close.
@@ -645,7 +651,7 @@ mod tests {
     fn a_close_during_a_reset_writes_nothing() {
         let _serial = crate::migrate::serial();
         assert!(crate::migrate::hold());
-        let ran = super::after_exit("not-a-profile", &super::ExitHook::Local, 5);
+        let ran = super::after_exit("not-a-profile", &super::ExitHook::Local, 5, std::path::Path::new("/nonexistent"));
         crate::migrate::release();
         assert!(!ran);
     }

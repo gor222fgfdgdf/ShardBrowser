@@ -2394,7 +2394,7 @@ components:
             `blocked_ports`, `media_devices`, `noise` (seeds 0),
             `navigator.{language, accept_language, languages, do_not_track}`,
             `screen.refresh_rate`, `window.{keep_focus, maximized}` and
-            `_meta.{proxy_id, color, extensions, android_media}`.
+            `_meta.{proxy_id, color, extensions, android_media, remember_window}`.
         folder: { type: string }
         tags:
           type: array

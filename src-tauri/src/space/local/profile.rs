@@ -173,6 +173,10 @@ pub struct StoredMeta {
     /// Blending in and playing video pull apart here, so the operator chooses.
     #[serde(default, skip_serializing_if = "is_false")]
     pub android_media: bool,
+    /// Keep the size the window was left at when the browser closes (#280),
+    /// so it opens that size next time. The launcher's own: never sent to the engine.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub remember_window: bool,
     /// Bumped by every write. An editor sends back the number it opened, so a
     /// save landing on top of someone else's is refused instead of silent.
     #[serde(default)]
@@ -495,6 +499,59 @@ pub(in crate::space) fn fill_missing_window(id: &str, window: serde_json::Value)
     let path = path_for(id)?;
     let body = serde_json::to_string_pretty(&stored)?;
     write_atomic(&path, body.as_bytes())?;
+    Ok(true)
+}
+
+/// The size the browser saved for its last window, from its `Default/Preferences`
+/// (`browser.window_placement`), as (width, height). None when it saved none, or
+/// left it maximized: a maximized window says nothing about the size it should open at.
+pub fn saved_window_size(prefs: &serde_json::Value) -> Option<(i64, i64)> {
+    let p = prefs.get("browser")?.get("window_placement")?;
+    if p.get("maximized").and_then(|v| v.as_bool()) == Some(true) {
+        return None;
+    }
+    let side = |k: &str| p.get(k).and_then(|v| v.as_i64());
+    let (w, h) = (side("right")? - side("left")?, side("bottom")? - side("top")?);
+    // Below Chromium's own smallest window it is no size a person left it at.
+    (w >= 100 && h >= 100).then_some((w, h))
+}
+
+/// Gives the profile's window block the size `(w, h)` (outer, CSS px): the
+/// viewport keeps the profile's own gap for the browser's chrome, or the 87 px
+/// the launcher derives with. Then fitted to the screen the profile claims
+/// (#215). False when nothing changed; a phone keeps its handset's window.
+pub fn take_window_size(config: &mut serde_json::Map<String, serde_json::Value>, (w, h): (i64, i64)) -> bool {
+    if claims_mobile(config) {
+        return false;
+    }
+    let before = config.get("window").cloned();
+    let mut win = config.get("window").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+    let get = |k: &str| win.get(k).and_then(|v| v.as_i64()).unwrap_or(0);
+    let (ow, oh, iw, ih) = (get("outer_width"), get("outer_height"), get("inner_width"), get("inner_height"));
+    let gap = |outer: i64, inner: i64, otherwise: i64| if outer > 0 && inner > 0 { (outer - inner).max(0) } else { otherwise };
+    let (gap_w, gap_h) = (gap(ow, iw, 0), gap(oh, ih, 87));
+    win.insert("outer_width".into(), w.into());
+    win.insert("outer_height".into(), h.into());
+    win.insert("inner_width".into(), (w - gap_w).max(1).into());
+    win.insert("inner_height".into(), (h - gap_h).max(1).into());
+    config.insert("window".into(), serde_json::Value::Object(win));
+    fit_window_to_screen(config);
+    config.get("window").cloned() != before
+}
+
+/// When the profile asks for it (#280), keeps the size its browser's window was
+/// left at, read from `udd` once the browser has closed. Rev untouched, as in
+/// `fill_missing_window`: the editor's next save is no conflict. A protected
+/// profile is left alone, as `fit_stored_window` leaves it.
+pub(in crate::space) fn keep_window_size(id: &str, udd: &Path) -> Result<bool> {
+    let Ok(body) = fs::read(udd.join("Default").join("Preferences")) else { return Ok(false) };
+    let Some(size) = serde_json::from_slice(&body).ok().as_ref().and_then(saved_window_size) else { return Ok(false) };
+    let _guard = file_lock();
+    let mut stored = load_raw(id)?;
+    if !stored.meta.remember_window || stored.meta.lock.is_some() || !take_window_size(&mut stored.config, size) {
+        return Ok(false);
+    }
+    write_atomic(&path_for(id)?, serde_json::to_string_pretty(&stored)?.as_bytes())?;
     Ok(true)
 }
 
@@ -883,6 +940,66 @@ mod tests {
 
         let old: StoredMeta = serde_json::from_str("{}").unwrap();
         assert!(!old.screen_custom);
+    }
+
+    /// #280: what Chromium saved of its last window, and what a profile takes of it.
+    #[test]
+    fn a_window_left_at_a_size_opens_at_it_next_time() {
+        let placement = |p: serde_json::Value| saved_window_size(&serde_json::json!({ "browser": { "window_placement": p } }));
+        let at = serde_json::json!({ "left": 100, "top": 50, "right": 1380, "bottom": 850, "maximized": false });
+        assert_eq!(placement(at.clone()), Some((1280, 800)));
+        assert_eq!(placement(serde_json::json!({ "left": 0, "top": 0, "right": 1920, "bottom": 1040, "maximized": true })), None);
+        assert_eq!(placement(serde_json::json!({ "left": 0, "top": 0, "right": 50, "bottom": 900 })), None);
+        assert_eq!(saved_window_size(&serde_json::json!({ "browser": {} })), None);
+
+        let mut cfg = serde_json::json!({
+            "screen": { "width": 1920, "height": 1080, "avail_width": 1920, "avail_height": 1040 },
+            "window": { "outer_width": 1920, "outer_height": 1039, "inner_width": 1904, "inner_height": 952, "keep_focus": true }
+        });
+        let cfg = cfg.as_object_mut().unwrap();
+        assert!(take_window_size(cfg, (1280, 800)));
+        // The browser's own chrome keeps its share, and the window's flags stay.
+        assert_eq!(cfg["window"], serde_json::json!({ "outer_width": 1280, "outer_height": 800, "inner_width": 1264, "inner_height": 713, "keep_focus": true }));
+        assert!(!take_window_size(cfg, (1280, 800)), "the same size again is no change");
+        // Never bigger than the screen the profile claims.
+        assert!(take_window_size(cfg, (2500, 1400)));
+        assert_eq!((cfg["window"]["outer_width"].as_i64(), cfg["window"]["outer_height"].as_i64()), (Some(1920), Some(1039)));
+
+        // No window block yet: the viewport is the launcher's 87 px shorter.
+        let mut bare = serde_json::json!({ "screen": { "width": 1920, "height": 1080 } });
+        assert!(take_window_size(bare.as_object_mut().unwrap(), (1000, 700)));
+        assert_eq!(bare["window"], serde_json::json!({ "outer_width": 1000, "outer_height": 700, "inner_width": 1000, "inner_height": 613 }));
+    }
+
+    /// #280: only a profile that asks keeps its size, written without a new rev.
+    #[test]
+    fn keep_window_size_writes_only_when_asked_and_leaves_the_rev_alone() {
+        let root = crate::store::test_root("kws");
+        let udd = root.path.join("kws-udd");
+        fs::create_dir_all(udd.join("Default")).unwrap();
+        fs::write(
+            udd.join("Default").join("Preferences"),
+            r#"{"browser":{"window_placement":{"left":10,"top":10,"right":1290,"bottom":810,"maximized":false}}}"#,
+        )
+        .unwrap();
+        let body = |remember: bool| {
+            format!(
+                r#"{{"_meta":{{"id":"kws","rev":4{}}},"screen":{{"width":1920,"height":1080,"avail_width":1920,"avail_height":1040}},
+                    "window":{{"outer_width":1920,"outer_height":1039,"inner_width":1920,"inner_height":952}}}}"#,
+                if remember { r#","remember_window":true"# } else { "" }
+            )
+        };
+        fs::write(path_for("kws").unwrap(), body(false)).unwrap();
+        assert!(!keep_window_size("kws", &udd).unwrap(), "not asked");
+        assert_eq!(load_raw("kws").unwrap().config["window"]["outer_width"], 1920);
+
+        fs::write(path_for("kws").unwrap(), body(true)).unwrap();
+        assert!(keep_window_size("kws", &udd).unwrap());
+        let back = load_raw("kws").unwrap();
+        assert_eq!((back.config["window"]["outer_width"].as_i64(), back.config["window"]["inner_height"].as_i64()), (Some(1280), Some(713)));
+        assert_eq!(back.meta.rev, 4, "keeping a size is no edit");
+        assert!(back.meta.remember_window);
+        assert!(!keep_window_size("kws", Path::new("/nonexistent")).unwrap(), "no browser data, nothing to keep");
     }
 
     #[test]

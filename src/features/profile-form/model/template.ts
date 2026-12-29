@@ -36,6 +36,7 @@ export function formOfTemplate(settings: Record<string, any> | null | undefined)
   if ("color" in meta) out.color = f.color;
   if ("extensions" in meta) out.extensions = f.extensions;
   if ("android_media" in meta) out.android_media = f.android_media;
+  if ("remember_window" in meta) out.remember_window = f.remember_window;
   return out;
 }
 

@@ -71,7 +71,7 @@ const NESTED: &[(&str, &[&str])] = &[
     ("navigator", &["language", "accept_language", "languages", "do_not_track"]),
     ("screen", &["refresh_rate"]),
     ("window", &["keep_focus", "maximized"]),
-    ("_meta", &["proxy_id", "color", "extensions", "android_media"]),
+    ("_meta", &["proxy_id", "color", "extensions", "android_media", "remember_window"]),
 ];
 
 /// A template's part of a stored profile (`_meta` inside); the noise seeds stay each profile's own.

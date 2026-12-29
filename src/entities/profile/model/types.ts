@@ -66,6 +66,9 @@ export type ProfileForm = {
   extensions: string[];
   /// Answer media questions the Android way. Phone profiles only.
   android_media: boolean;
+  /// Keep the size the window was left at when the browser closes (#280).
+  /// Saved to `_meta`; the launcher writes the size back, the engine never sees it.
+  remember_window: boolean;
   /// How often the claimed display refreshes, in Hz. A page reads it by
   /// timing requestAnimationFrame; the browser can only slow frames down, so
   /// a claim above this machine's own panel quietly runs at the panel's rate.

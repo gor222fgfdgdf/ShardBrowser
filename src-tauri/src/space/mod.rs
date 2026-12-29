@@ -672,6 +672,10 @@ pub mod profile {
         local::fit_stored_window(id)
     }
 
+    pub fn keep_window_size(id: &str, udd: &std::path::Path) -> Result<bool> {
+        local::keep_window_size(id, udd)
+    }
+
     pub fn touch_launched(id: &str, proxy_id: Option<String>) -> Result<()> {
         local::touch_launched(id, proxy_id)
     }

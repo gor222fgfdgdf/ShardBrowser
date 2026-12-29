@@ -21,6 +21,7 @@ export const defaultForm = (): ProfileForm => ({
   screen_dpr: 0,
   keep_focus: false,
   maximized: false,
+  remember_window: false,
   cookies_file: "",
 
   // Empty until snapped to gpusForOs[0] by useEffect.
@@ -82,6 +83,7 @@ export function fromStored(stored: any): ProfileForm {
   f.screen_custom = stored?._meta?.screen_custom === true;
   f.keep_focus = stored?.window?.keep_focus === true;
   f.maximized = stored?.window?.maximized === true;
+  f.remember_window = stored?._meta?.remember_window === true;
   f.device_memory = stored?.navigator?.device_memory ?? 16;
   f.timezone = stored?.timezone ?? AUTO_TZ;
   f.language = stored?.navigator?.language ?? AUTO_LANG;
@@ -139,6 +141,7 @@ export function toStored(f: ProfileForm, lib: FingerprintEntry | null, prev?: an
     ...(f.color ? { color: f.color } : {}),
     extensions: f.extensions,
     ...(f.android_media ? { android_media: true } : {}),
+    ...(f.remember_window ? { remember_window: true } : {}),
     // The operator picked a resolution rather than taking the template's. The
     // launcher reads this to leave the global screen setting out of the launch:
     // that setting exists for macOS profiles, and applying it on top of a
