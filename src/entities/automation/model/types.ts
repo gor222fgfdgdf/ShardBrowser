@@ -52,6 +52,20 @@ export type RunSettings = {
   profiles: string[];
   /** Which block the run starts at; empty means the first. */
   start: string;
+  /** The profiles a run goes over, one worker each (#252); absent, the steps pick their own. */
+  target?: RunTarget;
+};
+
+/** Which profiles a run goes over (#252): every profile any field names, once. */
+export type RunTarget = {
+  /** Every profile in this folder. */
+  folder?: string;
+  /** Every profile with this tag, by id or name. */
+  tag?: string;
+  /** Profiles by id or name. */
+  profiles?: string[];
+  /** CSV, first row the column names: `profile` (id or name), the rest that profile's {{variables}}. */
+  data?: string;
 };
 
 export type ScheduleKind = "once" | "interval" | "daily" | "weekly";
@@ -235,6 +249,8 @@ export type RunState = {
   log: string[];
   /** What started it: Run or the local API, or the project's schedule. */
   trigger?: "manual" | "schedule";
+  /** It went over named profiles, one worker each, so its failed ones can run again (#252). */
+  targeted?: boolean;
 };
 
 /** A run without its log. `seq` tells it from the project's earlier runs; `log_total` counts every line it logged. */

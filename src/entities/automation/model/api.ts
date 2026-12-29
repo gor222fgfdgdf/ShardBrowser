@@ -63,8 +63,9 @@ export const automationTabClose = (profileId: string, targetId: string) =>
 
 // ---- Runs ----
 
-export const automationRun = (projectId: string) =>
-  invoke("automation_run", { projectId });
+/** `retryFailed`: only the profiles the project's last run failed on (#252). */
+export const automationRun = (projectId: string, retryFailed = false) =>
+  invoke("automation_run", { projectId, retryFailed });
 export const automationRunStop = (projectId: string) =>
   invoke("automation_run_stop", { projectId });
 /** Every run without its log; only the rev while `since` is still current. */

@@ -15,7 +15,7 @@ import { teamRefusal, useRightsChange } from "../../entities/space";
 /// while the column is closed), Run (Stop while a run goes) and More (Fleet,
 /// Export). The name shows once on the page, here, and is edited in place.
 export function EditorHeader({
-  project, run, savedSchedule, scheduleView, browserOpen, selectName, dirty, saving, saveError, onNameSelected, onBack, onRename, onDescribe, onSave, onRunOpts, onSchedule, onToggleBrowser, onShowLog, onRun, onStop, onFleet, onExport, onTidy,
+  project, run, savedSchedule, scheduleView, browserOpen, selectName, dirty, saving, saveError, onNameSelected, onBack, onRename, onDescribe, onSave, onRunOpts, onSchedule, onToggleBrowser, onShowLog, onRun, onRetryFailed, onStop, onFleet, onExport, onTidy,
 }: {
   project: Project;
   run: RunSummary | null;
@@ -41,6 +41,8 @@ export function EditorHeader({
   /** Opens the browser column on its Run log. */
   onShowLog: () => void;
   onRun: () => void;
+  /** Runs again only the profiles the last run over profiles failed on (#252). */
+  onRetryFailed: () => void;
   onStop: () => void;
   onFleet: () => void;
   onExport: () => void;
@@ -62,6 +64,8 @@ export function EditorHeader({
   const going = !!run?.running;
   const running = going ? run!.workers.filter((w) => w.status === "running").length : 0;
   const failed = going ? run!.workers.filter((w) => w.status === "failed").length : 0;
+  // A run over profiles that is over can run its failed ones again (#252).
+  const failedLast = !going && run?.targeted ? run.workers.filter((w) => w.status === "failed").length : 0;
   const untitled = t("projectEditor.untitled");
 
   const lead = (
@@ -169,9 +173,16 @@ export function EditorHeader({
               {t("projectEditor.stop")}
             </Button>
           ) : (
-            <Button variant="primary" mode="filled" size="xsmall" leftIcon={<PlayIcon className="size-3.5" />} onClick={onRun}>
-              {t("projectEditor.run")}
-            </Button>
+            <>
+              {failedLast > 0 && (
+                <Button variant="neutral" mode="stroke" size="xsmall" className="tabular-nums" onClick={onRetryFailed}>
+                  {t("projectEditor.retryFailed", { n: failedLast })}
+                </Button>
+              )}
+              <Button variant="primary" mode="filled" size="xsmall" leftIcon={<PlayIcon className="size-3.5" />} onClick={onRun}>
+                {t("projectEditor.run")}
+              </Button>
+            </>
           )}
           </div>
           <IconButton

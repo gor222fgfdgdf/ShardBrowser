@@ -1225,7 +1225,7 @@ pub mod automation {
 
     #[cfg(feature = "automation")]
     pub use local::{Block, Branch};
-    pub use local::{Bundle, Project, Schedule, ScheduleKind};
+    pub use local::{Bundle, Project, RunTarget, Schedule, ScheduleKind};
     // Only the runner's tests build settings by hand.
     #[cfg(all(test, feature = "automation"))]
     pub use local::RunSettings;

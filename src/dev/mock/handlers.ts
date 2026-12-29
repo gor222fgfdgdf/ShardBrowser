@@ -250,17 +250,63 @@ const runTimers: Record<string, ReturnType<typeof setInterval>> = {};
 /** Steps that write a profile on this machine: a team's run refuses them (runner.rs, space/mod.rs PERSONAL_ONLY). */
 const WRITES_PROFILE = new Set(["profile.keep", "proxy.set", "proxy.generate", "proxy.residential"]);
 
-function startRun(state: MockState, project: Project, ctx: Ctx): RunState {
-  const ids = state.order.slice(0, Math.max(1, project.run.threads));
+/** The profiles a target names (run_target.rs, in short): a table's rows, the list, a folder's, a tag's. */
+function mockTargets(state: MockState, target: Project["run"]["target"]): string[] {
+  if (!target) return [];
+  const find = (key: string) => {
+    const k = key.trim();
+    if (state.profiles[k]) return k;
+    const named = state.order.filter((id) => state.profiles[id]?.name.trim() === k);
+    if (named.length !== 1) throw named.length ? `${named.length} profiles are called "${k}": name it by its id` : `no profile is called "${k}"`;
+    return named[0];
+  };
+  const out: string[] = [];
+  const add = (id: string) => { if (!out.includes(id)) out.push(id); };
+  const rows = (target.data ?? "").split(/\r?\n/).filter((l) => l.trim());
+  if (rows.length) {
+    const col = rows[0].split(",").findIndex((h) => h.trim() === "profile");
+    if (col < 0) throw 'the table needs a "profile" column: a profile\'s id or name on each row';
+    for (const r of rows.slice(1)) add(find(r.split(",")[col] ?? ""));
+  }
+  for (const key of target.profiles ?? []) add(find(key));
+  if (target.folder) {
+    const inIt = state.order.filter((id) => state.profiles[id]?._meta.folder === target.folder);
+    if (!inIt.length) throw `the folder "${target.folder}" has no profiles`;
+    inIt.forEach(add);
+  }
+  if (target.tag) {
+    const tags = state.tags ?? { tags: [], by_profile: {} };
+    const id = tags.tags.find((x) => x.id === target.tag || x.name.toLowerCase() === target.tag!.toLowerCase())?.id;
+    if (!id) throw `no tag is called "${target.tag}"`;
+    state.order.filter((p) => tags.by_profile[p]?.includes(id)).forEach(add);
+  }
+  return out;
+}
+
+function startRun(state: MockState, project: Project, ctx: Ctx, retryFailed = false): RunState {
+  const last = runs[project.id];
+  let ids: string[];
+  if (retryFailed) {
+    if (!last?.targeted) throw "only a run over profiles can run its failed ones again: its threads were not tied to profiles";
+    ids = last.workers.filter((w) => w.status === "failed").map((w) => w.profile_id);
+    if (!ids.length) throw "no profile failed in the project's last run";
+  } else {
+    ids = mockTargets(state, project.run.target);
+  }
+  const targeted = ids.length > 0;
+  if (!targeted) ids = state.order.slice(0, Math.max(1, project.run.threads));
+  // `window.__shardxMockFailProfiles`: profiles whose worker fails at once, for a test of "retry failed".
+  const failing = new Set((window as { __shardxMockFailProfiles?: string[] }).__shardxMockFailProfiles ?? []);
   // A team's profile starts for a run only with Start and Cookies on it (doors.rs RUN).
   // A protected one never runs in automation (#127).
-  const refused = new Map(ids.map((id) => [id, teamStartRefusal(state, id, true) ?? (state.profiles[id]?._meta.lock ? LOCK_REFUSALS.notAvailable : null)] as const));
+  const refused = new Map(ids.map((id) => [id, teamStartRefusal(state, id, true) ?? (state.profiles[id]?._meta.lock ? LOCK_REFUSALS.notAvailable : null) ?? (failing.has(id) ? "the page never answered" : null)] as const));
   const at = () => new Date().toLocaleTimeString();
   const run: RunState = {
     project_id: project.id,
     project_name: project.name,
     started_at: Math.floor(Date.now() / 1000),
     running: true,
+    targeted,
     workers: ids.map((id) => ({
       profile_id: id, profile_name: state.profiles[id]?.name ?? id, pass: 1, step: 0,
       steps_total: project.blocks.length,
@@ -305,7 +351,7 @@ function stopRun(state: MockState, id: string): void {
   const run = runs[id];
   if (!run) return;
   run.running = false;
-  for (const w of run.workers) { if (w.status !== "done") { w.status = "stopped"; w.note = "stopped by operator"; } stopProcess(state, w.profile_id); }
+  for (const w of run.workers) { if (w.status !== "done" && w.status !== "failed") { w.status = "stopped"; w.note = "stopped by operator"; } stopProcess(state, w.profile_id); }
   pushRunLog(run, `${new Date().toLocaleTimeString()} run stopped`);
   if (runTimers[id]) { clearInterval(runTimers[id]); delete runTimers[id]; }
 }
@@ -1321,7 +1367,7 @@ export const handlers: Record<string, Handler> = {
     await sleep(700); const pid = startProcess(ctx.state, id, true); ctx.save(); return pid;
   },
   automation_pick: ({ x, y }) => ({ selector: "button.primary", tag: "button", label: "Continue", x, y, tried: ["#submit (not found)", "text=Continue (2 matches)"] }),
-  automation_run: ({ projectId }, ctx) => { const p = ctx.state.automation.find((x) => x.id === projectId); if (!p) throw `project ${projectId} not found`; if (p.blocks.length === 0) throw "the project has no steps"; startRun(ctx.state, p, ctx); ctx.save(); return null; },
+  automation_run: ({ projectId, retryFailed }, ctx) => { const p = ctx.state.automation.find((x) => x.id === projectId); if (!p) throw `project ${projectId} not found`; if (p.blocks.length === 0) throw "the project has no steps"; startRun(ctx.state, p, ctx, retryFailed === true); ctx.save(); return null; },
   automation_run_stop: ({ projectId }, ctx) => { stopRun(ctx.state, projectId); ctx.save(); return null; },
   automation_runs: ({ since }) => {
     const list = Object.values(runs).map(summaryOf);

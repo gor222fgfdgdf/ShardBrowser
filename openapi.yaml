@@ -1524,12 +1524,34 @@ paths:
         Answers as soon as the run is under way — the browsers it needs are
         started by the project's own blocks. Poll `/status` for progress.
 
-        A project already running is a `400`; so is one with no enabled steps.
+        The body is optional. A target in it (`folder`, `tag`, `profiles`,
+        `data`) goes over those profiles in place of the project's own
+        `run.target`; `retry_failed` goes over only the profiles the
+        project's last run failed on, each with its row of `data` again.
+
+        A project already running is a `400`; so is one with no enabled
+        steps, a target naming a profile, folder or tag that is not there,
+        and `retry_failed` when the last run was not over profiles or none
+        of them failed.
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AutomationRunTarget"
+                - type: object
+                  properties:
+                    retry_failed: { type: boolean, default: false }
+            examples:
+              folder: { value: { folder: Shops } }
+              table: { value: { data: "profile,email\nShop 1,a@example.com" } }
+              retry: { value: { retry_failed: true } }
       responses:
         "200":
           description: Started.
@@ -2723,7 +2745,35 @@ components:
         profiles:
           type: array
           items: { type: string }
-          description: Kept for projects saved before profiles became blocks; one thread each when set.
+          description: Kept for projects saved before profiles became blocks; ignored.
+        target:
+          description: The profiles a run goes over, one worker each; absent, the blocks pick their own.
+          allOf:
+            - $ref: "#/components/schemas/AutomationRunTarget"
+
+    AutomationRunTarget:
+      type: object
+      description: |
+        Which profiles a run goes over (#252): every profile any field names,
+        once — the table's rows first, then `profiles`, the folder's, the
+        tag's. Each is one worker, bound to its profile from the start, and
+        `threads` of them go at once. A run over profiles sets
+        `{{profile_id}}` and `{{profile_name}}`, and a table row's other
+        columns, as variables.
+      properties:
+        folder: { type: string, description: Every profile in this folder. }
+        tag: { type: string, description: "Every profile with this tag: its id or name." }
+        profiles:
+          type: array
+          items: { type: string }
+          description: Profiles by id, or by a name no other profile has.
+        data:
+          type: string
+          description: |
+            A table, CSV (or tab- or semicolon-separated): the first row names
+            the columns, one of them `profile` (an id or name). The others
+            become that profile's `{{variables}}`.
+          example: "profile,email\nShop 1,a@example.com\nShop 2,b@example.com"
 
     AutomationProject:
       type: object
@@ -2840,6 +2890,7 @@ components:
         started_at: { type: integer, description: "Unix seconds." }
         running: { type: boolean }
         trigger: { type: string, enum: [manual, schedule], description: "What started it: Run or this API, or the project's schedule." }
+        targeted: { type: boolean, description: "It went over named profiles, one worker each, so `retry_failed` can run its failed ones again." }
         workers:
           type: array
           items: { $ref: "#/components/schemas/AutomationWorker" }

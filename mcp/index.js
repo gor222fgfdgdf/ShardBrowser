@@ -672,9 +672,19 @@ server.tool(
 
 server.tool(
   "run_automation_project",
-  "Start a project. Answers as soon as the run is under way — the browsers it needs come from its own profile blocks. Poll automation_status for progress.",
-  { id: z.string() },
-  async ({ id }) => text(await api(`/automation/projects/${id}/run`, { method: "POST" })),
+  "Start a project. Answers as soon as the run is under way. With no target, the browsers it needs come from its own profile blocks; with folder, tag, profiles or data, each of those profiles is one worker, bound to it from the start, and data's other columns are that profile's {{variables}}. retry_failed runs only the profiles the last run failed on. Poll automation_status for progress.",
+  {
+    id: z.string(),
+    folder: z.string().optional().describe("Every profile in this folder."),
+    tag: z.string().optional().describe("Every profile with this tag (id or name)."),
+    profiles: z.array(z.string()).optional().describe("Profiles by id or unique name."),
+    data: z.string().optional().describe("CSV, first row the column names, one of them `profile` (id or name); the others become that profile's {{variables}}."),
+    retry_failed: z.boolean().optional().describe("Run only the profiles the project's last run failed on."),
+  },
+  async ({ id, ...target }) => {
+    const body = Object.fromEntries(Object.entries(target).filter(([, v]) => v !== undefined));
+    return text(await api(`/automation/projects/${id}/run`, { method: "POST", ...(Object.keys(body).length ? { body } : {}) }));
+  },
 );
 
 server.tool(

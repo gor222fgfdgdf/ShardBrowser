@@ -1143,7 +1143,7 @@ async fn a_run_starts_a_team_profile_only_with_start_and_cookies() {
     t.read().await;
 
     async fn run_to_its_end() -> Vec<String> {
-        crate::runner::start("run-1").await.unwrap();
+        crate::runner::start("run-1", Default::default()).await.unwrap();
         until("the run's end", Duration::from_secs(60), || crate::runner::status("run-1").is_some_and(|s| !s.running)).await;
         crate::runner::status("run-1").unwrap().log
     }

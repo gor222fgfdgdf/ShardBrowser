@@ -27,6 +27,8 @@ mod team;
 mod space;
 mod ext_updates;
 mod launcher_update;
+#[cfg_attr(not(feature = "automation"), allow(dead_code))]
+mod run_target;
 // A live end-to-end check against a real team server and engine, run by hand (macOS, Linux).
 #[cfg(all(test, unix))]
 mod live_e2e;
@@ -1034,16 +1036,18 @@ async fn automation_import(bundle: serde_json::Value, epoch: Option<u64>) -> Res
 }
 
 /// Starts the project. Answers as soon as the run is under way; progress is
-/// read back with `automation_runs` and `automation_run_log`.
+/// read back with `automation_runs` and `automation_run_log`. `retry_failed`
+/// runs only the profiles the last run failed on (#252).
 #[tauri::command]
-async fn automation_run(project_id: String) -> Result<(), String> {
+async fn automation_run(project_id: String, retry_failed: Option<bool>) -> Result<(), String> {
     #[cfg(feature = "automation")]
     {
-        return runner::start(&project_id).await.map_err(|e| e.to_string());
+        let req = runner::RunRequest { retry_failed: retry_failed.unwrap_or(false), ..Default::default() };
+        return runner::start(&project_id, req).await.map_err(|e| e.to_string());
     }
     #[cfg(not(feature = "automation"))]
     {
-        let _ = project_id;
+        let _ = (project_id, retry_failed);
         Err("automation is not compiled into this build".into())
     }
 }
@@ -3654,7 +3658,7 @@ mod command_future_tests {
         let s = String::new;
         let sizes: Vec<(&str, usize)> = vec![
             ("launch", std::mem::size_of_val(&launch(s(), None, None))),
-            ("automation_run", std::mem::size_of_val(&automation_run(s()))),
+            ("automation_run", std::mem::size_of_val(&automation_run(s(), None))),
             ("automation_tab_open", std::mem::size_of_val(&automation_tab_open(s(), None))),
             ("profile_unlock", std::mem::size_of_val(&profile_unlock(s(), s()))),
             ("profile_import", std::mem::size_of_val(&profile_import(vec![], None))),

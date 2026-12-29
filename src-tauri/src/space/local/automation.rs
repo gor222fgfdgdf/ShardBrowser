@@ -104,6 +104,33 @@ pub struct RunSettings {
     /// is what a project built before the canvas expects.
     #[serde(default)]
     pub start: String,
+    /// The profiles a run goes over, one worker each (#252); empty, the graph picks its own.
+    #[serde(default, skip_serializing_if = "RunTarget::is_empty")]
+    pub target: RunTarget,
+}
+
+/// Which profiles a run goes over (#252): every profile any field names, once.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunTarget {
+    /// Every profile in this folder.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub folder: String,
+    /// Every profile with this tag, by id or name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag: String,
+    /// Profiles by id or name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<String>,
+    /// A table, first row the column names: a `profile` column (id or name),
+    /// the rest that profile's `{{variables}}`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub data: String,
+}
+
+impl RunTarget {
+    pub fn is_empty(&self) -> bool {
+        self.folder.trim().is_empty() && self.tag.trim().is_empty() && self.profiles.iter().all(|p| p.trim().is_empty()) && self.data.trim().is_empty()
+    }
 }
 
 fn one() -> u32 {
@@ -112,7 +139,7 @@ fn one() -> u32 {
 
 impl Default for RunSettings {
     fn default() -> Self {
-        Self { threads: 1, loops: 1, hours: 0.0, profiles: Vec::new(), start: String::new() }
+        Self { threads: 1, loops: 1, hours: 0.0, profiles: Vec::new(), start: String::new(), target: RunTarget::default() }
     }
 }
 

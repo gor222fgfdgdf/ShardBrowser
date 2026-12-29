@@ -266,6 +266,16 @@ iframes, web workers, developer tools and headless mode.
   the cursor, and turn recording on to have everything you do written down
   as steps. The Fleet window shows every browser in the run and the step it
   is on, and each run keeps its own log.
+* **Runs over a folder, a tag or a table:** *Run settings > Run on* takes a
+  folder, a tag or a table of profiles in place of the profiles the steps
+  open. Each profile is then a worker of its own, bound to it from the
+  start, and *Threads* says how many go at once. A table is CSV with a
+  `profile` column (an id or name); its other columns become that profile's
+  `{{variables}}`, beside `{{profile_id}}` and `{{profile_name}}`. When such a
+  run is over, *Retry failed* runs only the profiles that failed, each with
+  its row again. The local API takes the same in the body of
+  `POST /automation/projects/{id}/run` (`folder`, `tag`, `profiles`, `data`,
+  `retry_failed`), and so does the MCP server's `run_automation_project`.
 * **Human input engine:** every click and keystroke the launcher performs —
   yours and the project's — goes through the browser's own input engine
   rather than synthesised DOM events. Movement has acceleration and

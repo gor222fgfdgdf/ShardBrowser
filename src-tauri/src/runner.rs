@@ -8,7 +8,7 @@
 
 use crate::space::{automation, profile, proxy};
 use crate::{cdp, launch, migrate, process, store, wasm};
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -45,6 +45,11 @@ pub struct RunState {
     /// Lines logged since the start; `log` is the tail that ends with the last of them.
     #[serde(skip)]
     pub log_total: u64,
+    /// The run went over named profiles (#252), one worker each, in `workers`' order.
+    pub targeted: bool,
+    /// Those profiles and their rows, for "retry failed only".
+    #[serde(skip)]
+    pub targets: Vec<crate::run_target::Target>,
     /// When the last line was logged (seconds); `started_at` before the first.
     #[serde(skip)]
     pub last_at: u64,
@@ -62,6 +67,8 @@ pub struct RunSummary {
     pub log_total: u64,
     pub last_at: u64,
     pub trigger: &'static str,
+    /// Went over named profiles, so its failed ones can be run again (#252).
+    pub targeted: bool,
 }
 
 /// Every run's summary as of `rev`; `runs` is None when nothing changed since the caller's rev.
@@ -151,6 +158,7 @@ pub fn fleet(since: Option<u64>) -> Fleet {
                 log_total: s.log_total,
                 last_at: s.last_at,
                 trigger: s.trigger,
+                targeted: s.targeted,
             })
         })
         .collect();
@@ -2868,6 +2876,7 @@ async fn run_worker(
     run: Arc<Run>,
     idx: usize,
     seed_profile: Option<String>,
+    row: std::collections::BTreeMap<String, String>,
     project: automation::Project,
     deadline: Option<Instant>,
 ) {
@@ -2899,6 +2908,8 @@ async fn run_worker(
     };
     let mut vars: HashMap<String, String> = HashMap::new();
     vars.insert("thread".into(), (idx + 1).to_string());
+    // The target's row (#252): the table's cells, profile_id and profile_name.
+    vars.extend(row);
     let mut ctx = CallCtx::new();
 
     let endless = project.run.loops == 0;
@@ -3062,16 +3073,63 @@ async fn run_worker(
     }
 }
 
-pub async fn start(project_id: &str) -> Result<()> {
-    start_as(project_id, None).await
+/// What a Run asks beyond the project (#252): profiles to go over in place of
+/// the project's own target, or only the profiles that failed last time.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct RunRequest {
+    #[serde(flatten)]
+    pub target: automation::RunTarget,
+    #[serde(default)]
+    pub retry_failed: bool,
+}
+
+pub async fn start(project_id: &str, req: RunRequest) -> Result<()> {
+    start_as(project_id, None, req).await
 }
 
 /// A run the schedule started, for its time `due` (local): marked so in the runs and the log.
 pub async fn start_scheduled(project_id: &str, due: &str) -> Result<()> {
-    start_as(project_id, Some(due)).await
+    start_as(project_id, Some(due), RunRequest::default()).await
 }
 
-async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
+/// The profiles of the project's last run that failed, each with its row (#252).
+fn failed_last_time(project_id: &str) -> Result<Vec<crate::run_target::Target>> {
+    let run = runs()
+        .lock()
+        .map_err(|_| anyhow!("runs lock poisoned"))?
+        .get(project_id)
+        .cloned()
+        .context("the project has not run since the launcher started")?;
+    let s = run.state.lock().map_err(|_| anyhow!("run lock poisoned"))?;
+    if !s.targeted {
+        bail!("only a run over profiles can run its failed ones again: its threads were not tied to profiles");
+    }
+    let failed: Vec<_> = s.workers.iter().zip(&s.targets).filter(|(w, _)| w.status == "failed").map(|(_, t)| t.clone()).collect();
+    if failed.is_empty() {
+        bail!("no profile failed in the project's last run");
+    }
+    Ok(failed)
+}
+
+/// The profiles the run goes over: the request's, else the project's own; none, the graph picks.
+fn targets_of(project: &automation::Project, req: &RunRequest) -> Result<Vec<crate::run_target::Target>> {
+    if req.retry_failed {
+        return failed_last_time(&project.id);
+    }
+    let target = if req.target.is_empty() { &project.run.target } else { &req.target };
+    if target.is_empty() {
+        return Ok(Vec::new());
+    }
+    let profiles = crate::space::profile::list_all()?;
+    let tags = crate::space::tags::list().unwrap_or_default();
+    let found = crate::run_target::resolve(target, &profiles, &tags)?;
+    if found.is_empty() {
+        bail!("the run's target names no profiles");
+    }
+    Ok(found)
+}
+
+async fn start_as(project_id: &str, scheduled: Option<&str>, req: RunRequest) -> Result<()> {
     if migrate::in_progress() {
         return Err(anyhow!("profiles are being moved — try again when that finishes"));
     }
@@ -3090,6 +3148,8 @@ async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
     if project.blocks.iter().all(|b| !b.enabled) {
         return Err(anyhow!("the project has no steps to run"));
     }
+    // Read before this run replaces the last in the list, which "retry failed" reads.
+    let targets = targets_of(&project, &req)?;
 
     // A thread is one run of the graph. Which profile it drives is the graph's
     // own business now: a project usually starts by making one.
@@ -3108,7 +3168,12 @@ async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
             project.run.profiles.len()
         );
     }
-    let seeds: Vec<Option<String>> = (0..threads).map(|_| None).collect();
+    // A run over named profiles is one worker per profile, `threads` of them at once (#252).
+    let seeds: Vec<Option<String>> = if targets.is_empty() {
+        (0..threads).map(|_| None).collect()
+    } else {
+        targets.iter().map(|t| Some(t.id.clone())).collect()
+    };
 
     let names = crate::space::profile::list_all()
         .unwrap_or_default()
@@ -3146,6 +3211,8 @@ async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
             seq: SEQ.fetch_add(1, Ordering::SeqCst),
             log_total: 0,
             last_at: started_at,
+            targeted: !targets.is_empty(),
+            targets: targets.clone(),
         }),
         stop: Arc::new(AtomicBool::new(false)),
         rules: project.rules.clone(),
@@ -3166,6 +3233,10 @@ async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
         Some(due) => run.log(format!("started \"{}\" on schedule (due {due})", project.name)),
         None => run.log(format!("started \"{}\"", project.name)),
     }
+    if !targets.is_empty() {
+        let again = if req.retry_failed { ", again: the ones that failed" } else { "" };
+        run.log(format!("over {} profile(s){again}, {threads} at a time", targets.len()));
+    }
     let scheduled = scheduled.is_some();
 
     let deadline = if project.run.loops == 0 && project.run.hours > 0.0 {
@@ -3180,13 +3251,16 @@ async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
         for (idx, seed) in seeds.into_iter().enumerate() {
             let permit = sem.clone().acquire_owned().await;
             if run.stop.load(Ordering::Relaxed) {
-                break;
+                // A profile never reached is stopped, not queued for ever.
+                run.worker(idx, |w| w.status = "stopped".into());
+                continue;
             }
             let run = run.clone();
             let project = project.clone();
+            let row = targets.get(idx).map(|t| t.vars.clone()).unwrap_or_default();
             handles.push(tokio::spawn(async move {
                 let _permit = permit;
-                run_worker(run, idx, seed, project, deadline).await;
+                run_worker(run, idx, seed, row, project, deadline).await;
             }));
         }
         for h in handles {
@@ -3272,6 +3346,8 @@ mod tests {
                 seq: 0,
                 log_total: 0,
                 last_at: 0,
+                targeted: false,
+                targets: Vec::new(),
             }),
             stop: Arc::new(AtomicBool::new(false)),
             rules: Vec::new(),
@@ -3759,7 +3835,7 @@ mod tests {
         let api = serde_json::to_value(status(&id).unwrap()).unwrap();
         let mut keys: Vec<&str> = api.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort();
-        assert_eq!(keys, ["log", "project_id", "project_name", "running", "started_at", "trigger", "workers"]);
+        assert_eq!(keys, ["log", "project_id", "project_name", "running", "started_at", "targeted", "trigger", "workers"]);
         runs().lock().unwrap().remove(&id);
     }
 
@@ -3825,7 +3901,7 @@ mod tests {
             status: "queued".into(),
             note: String::new(),
         });
-        let done = tokio::time::timeout(Duration::from_secs(20), run_worker(run.clone(), 0, None, p, None)).await;
+        let done = tokio::time::timeout(Duration::from_secs(20), run_worker(run.clone(), 0, None, Default::default(), p, None)).await;
         assert!(done.is_ok(), "the worker must end on its own");
         let s = run.state.lock().unwrap().clone();
         assert_eq!(s.workers[0].status, "failed");
@@ -3868,7 +3944,7 @@ mod tests {
         p.run.hours = 0.0;
         let run = Arc::new(a_run(Vec::new()));
         one_worker(&run);
-        let done = tokio::time::timeout(Duration::from_secs(20), run_worker(run.clone(), 0, None, p, None)).await;
+        let done = tokio::time::timeout(Duration::from_secs(20), run_worker(run.clone(), 0, None, Default::default(), p, None)).await;
         assert!(done.is_ok());
         let s = run.state.lock().unwrap().clone();
         // Something works every pass, so the run is not given up on, only paced: a pause every 20 failures.

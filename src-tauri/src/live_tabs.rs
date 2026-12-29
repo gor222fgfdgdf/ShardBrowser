@@ -163,7 +163,7 @@ async fn run(c: &mut Checks, profile: &str, port: u16) {
         },
     })];
     let project = crate::automation_save(project, epoch).await.expect("saved");
-    crate::runner::start(&project.id).await.expect("the run starts");
+    crate::runner::start(&project.id, Default::default()).await.expect("the run starts");
 
     let t0 = Instant::now();
     let state = loop {

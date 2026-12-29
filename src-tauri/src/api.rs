@@ -1577,18 +1577,25 @@ async fn import_project(Extension(t): Extension<Ticket>, Json(body): Json<Value>
 }
 
 /// Answers as soon as the run is under way; progress comes from `/status`.
-async fn run_project(Path(id): Path<String>) -> ApiResult {
+/// The body is optional (#252): `folder`, `tag`, `profiles` and `data` name the
+/// profiles to go over in place of the project's own target; `retry_failed`
+/// runs only those its last run failed on.
+async fn run_project(Path(id): Path<String>, body: Option<Json<serde_json::Value>>) -> ApiResult {
     #[cfg(feature = "automation")]
     {
         find_project(&id)?;
-        crate::runner::start(&id)
+        let req: crate::runner::RunRequest = match body {
+            Some(Json(v)) if !v.is_null() => serde_json::from_value(v).map_err(fail(StatusCode::BAD_REQUEST))?,
+            _ => Default::default(),
+        };
+        crate::runner::start(&id, req)
             .await
             .map_err(fail(StatusCode::BAD_REQUEST))?;
         return Ok(Json(json!({ "project_id": id, "running": true })));
     }
     #[cfg(not(feature = "automation"))]
     {
-        let _ = id;
+        let _ = (id, body);
         Err(err(StatusCode::NOT_IMPLEMENTED, "automation is not compiled into this build"))
     }
 }

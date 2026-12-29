@@ -286,7 +286,7 @@ export function ProjectEditor() {
   // changes not yet saved ask first: Save and run, or Cancel. An imported
   // project that reaches beyond the page shows what it does once more
   // before its first Run (SEC-02).
-  const tryRun = async () => {
+  const tryRun = async (retryFailed = false) => {
     commitFocusedField();
     if (useAutomation.getState().isDirty(project.id)) {
       const choice = await confirmModal({
@@ -303,7 +303,7 @@ export function ProjectEditor() {
     if (!saved) return;
     const lines = reviewBeforeRun(saved);
     if (lines) { setRunReview(lines); return; }
-    void startProjectRun(saved).then(refreshRun);
+    void startProjectRun(saved, { retryFailed, lastRun: run }).then(refreshRun);
   };
 
   // Export writes the stored project too (the backend reads it by id), so
@@ -542,6 +542,7 @@ export function ProjectEditor() {
         onToggleBrowser={() => { if (showBrowser) closeBrowser(); else setShowBrowser(true); }}
         onShowLog={() => { focusNext.current = "log"; setBrowserTab("log"); setShowBrowser(true); }}
         onRun={() => { void tryRun(); }}
+        onRetryFailed={() => { void tryRun(true); }}
         onStop={() => { void automationRunStop(project.id).then(refreshRun, refreshRun); }}
         onFleet={() => automationFleetWindow()}
         onExport={() => { void tryExport(); }}
