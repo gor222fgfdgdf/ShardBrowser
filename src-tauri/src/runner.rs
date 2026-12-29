@@ -193,6 +193,18 @@ fn outcome(s: &RunState) -> &'static str {
     }
 }
 
+/// How a run that is over went, for the operator's webhook (#253).
+fn webhook_event(s: &RunState, result: &str) -> crate::webhook::RunEvent {
+    let profiles = s
+        .workers
+        .iter()
+        .map(|w| crate::webhook::ProfileResult { id: w.profile_id.clone(), name: w.profile_name.clone(), status: w.status.clone(), note: w.note.clone() })
+        .collect();
+    // A scheduled run is the timer's latest for the project: its due time is kept there.
+    let due = (s.trigger == "schedule").then(|| crate::schedule::last_runs().get(&s.project_id).map(|l| l.due)).flatten();
+    crate::webhook::RunEvent::ended(&s.project_id, &s.project_name, s.trigger, result, s.started_at, due, profiles)
+}
+
 pub fn stop(project_id: &str) {
     if let Ok(g) = runs().lock() {
         if let Some(r) = g.get(project_id) {
@@ -3215,10 +3227,13 @@ async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
             crate::db::drop_all();
         }
         run.log("finished");
+        let result = ended.unwrap_or("finished");
+        let Ok((project_id, ev)) = run.state.lock().map(|s| (s.project_id.clone(), webhook_event(&s, result))) else { return };
         if scheduled {
-            let project_id = run.state.lock().map(|s| s.project_id.clone()).unwrap_or_default();
-            crate::schedule::ended(&project_id, ended.unwrap_or("finished"), "");
+            crate::schedule::ended(&project_id, result, "");
         }
+        let run = run.clone();
+        crate::webhook::send(ev, move |line| run.log(line));
     });
 
     Ok(())

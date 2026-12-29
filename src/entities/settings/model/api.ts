@@ -41,6 +41,8 @@ export const apiInfo = () => {
 };
 export const apiRegenerateToken = () => invoke<ApiInfo>("api_regenerate_token");
 export const mcpDownload = (dir: string) => invoke<string>("mcp_download", { dir });
+/** #253: posts a test event to `url` as typed; rejects with what the address did. */
+export const runWebhookTest = (url: string) => invoke<void>("run_webhook_test", { url });
 
 export const dataRootGet = () => invoke<DataRootInfo>("data_root_get");
 /** Moves the data; progress arrives as `data-migration` events. */

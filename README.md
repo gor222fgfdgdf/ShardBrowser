@@ -266,6 +266,24 @@ iframes, web workers, developer tools and headless mode.
   the cursor, and turn recording on to have everything you do written down
   as steps. The Fleet window shows every browser in the run and the step it
   is on, and each run keeps its own log.
+* **Run notifications:** *Settings > API & MCP > Webhook address* gets a
+  JSON `POST` after every automation run, and when a scheduled run is
+  skipped, missed or refused, so a run nobody watched is not found out by
+  opening the launcher. *Only runs that didn’t finish* leaves the good news
+  out, and *Send a test* tries the address before it is saved. The body:
+
+  ```json
+  {"event": "automation.run", "project_id": "…", "project_name": "Daily check",
+   "trigger": "schedule", "result": "failed", "due": 1767000000,
+   "started_at": 1767000003, "ended_at": 1767000420,
+   "profiles": [{"id": "…", "name": "Shop 2", "status": "failed", "note": "…"}],
+   "failed": [{"id": "…", "name": "Shop 2", "status": "failed", "note": "…"}],
+   "text": "“Daily check” failed on schedule: 1 of 12 profiles failed (Shop 2)"}
+  ```
+
+  `result` is `finished`, `failed`, `stopped`, `skipped`, `missed` or
+  `refused`; `note` says why when there is a reason. `text` is the same in one
+  line, which Slack and Mattermost show as it is.
 * **Human input engine:** every click and keystroke the launcher performs —
   yours and the project's — goes through the browser's own input engine
   rather than synthesised DOM events. Movement has acceleration and

@@ -27,6 +27,8 @@ mod team;
 mod space;
 mod ext_updates;
 mod launcher_update;
+#[cfg_attr(not(feature = "automation"), allow(dead_code))]
+mod webhook;
 // A live end-to-end check against a real team server and engine, run by hand (macOS, Linux).
 #[cfg(all(test, unix))]
 mod live_e2e;
@@ -2978,6 +2980,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            webhook::run_webhook_test,
             sync_launch,
             sync_status,
             sync_set_paused,

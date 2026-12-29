@@ -76,6 +76,12 @@ pub struct Settings {
     /// straight from this computer's IP, not through a profile's proxy.
     #[serde(default = "default_true")]
     pub ext_update_check: bool,
+    /// #253: http(s) address told how each automation run went; none, no one is.
+    #[serde(default)]
+    pub run_webhook_url: Option<String>,
+    /// #253: tell it only of runs that did not finish.
+    #[serde(default)]
+    pub run_webhook_failures_only: bool,
 
     // ---- Local automation HTTP API (axum + JWT bearer) ----
     /// Whether the local API server listens on 127.0.0.1:`api_port`.
@@ -143,6 +149,8 @@ fn defaults() -> Settings {
         extra_args: String::new(),
         data_root: None,
         ext_update_check: default_true(),
+        run_webhook_url: None,
+        run_webhook_failures_only: false,
         api_enabled: default_api_enabled(),
         api_port: default_api_port(),
         api_secret: String::new(),

@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Button, Switch } from "@proxyshard/shardx-ui-kit";
+import { Button, Input, Switch } from "@proxyshard/shardx-ui-kit";
 import { DownloadIcon } from "../../../shared/icons";
 import { DetailRow, DetailsCard } from "../../../shared/ui/DetailsCard";
 import { NumField } from "../../../shared/ui/NumField";
 import { toast } from "../../../shared/model/toast";
 import { confirmModal } from "../../../shared/lib/confirm";
 import { withUtm } from "../../../shared/lib/utils";
-import { apiRegenerateToken, apiServerAtStart, mcpDownload, type ApiInfo, type Settings } from "../../../entities/settings";
+import { apiRegenerateToken, apiServerAtStart, mcpDownload, runWebhookTest, type ApiInfo, type Settings } from "../../../entities/settings";
 import { LoadError } from "../../../shared/ui/ListStates";
 import { useT } from "../../../shared/i18n";
 import { SettingRow, SettingsGroup, type SettingsProps } from "../SettingRow";
@@ -162,7 +162,79 @@ export function ApiSection({ s, saved, setS, api, setApi, apiError, retryApi }: 
           )}
         />
       </SettingsGroup>
+      <RunWebhookGroup s={s} setS={setS} />
     </div>
+  );
+}
+
+/// #253: an address told how each automation run went, as JSON.
+function RunWebhookGroup({ s, setS }: Pick<SettingsProps, "s" | "setS">) {
+  const t = useT();
+  const [testing, setTesting] = useState(false);
+  const url = s.run_webhook_url ?? "";
+  const bad = url.trim() !== "" && !/^https?:\/\/[^\s/?#]+\S*$/i.test(url.trim());
+  const sendTest = async () => {
+    setTesting(true);
+    try { await runWebhookTest(url.trim()); toast.ok(t("settings.runWebhookTestSent")); }
+    catch (e) { toast.fail({ title: t("settings.runWebhookTestFailed"), detail: e }); }
+    finally { setTesting(false); }
+  };
+  return (
+    <SettingsGroup title={t("settings.runWebhookGroup")}>
+      <SettingRow
+        id="run-webhook"
+        title={t("settings.runWebhookTitle")}
+        help={t("settings.runWebhookHelp")}
+        control={({ labelId, helpId }) => (
+          <div className="w-[240px]">
+            <Input
+              aria-label={t("settings.runWebhookTitle")}
+              aria-labelledby={labelId}
+              aria-describedby={helpId}
+              inputSize="xsmall"
+              className="mono"
+              spellCheck={false}
+              value={url}
+              placeholder="https://hooks.example.com/…"
+              error={bad ? t("settings.probeBadUrl") : undefined}
+              onChange={(e) => setS({ ...s, run_webhook_url: e.target.value.trim() === "" ? null : e.target.value })}
+            />
+          </div>
+        )}
+      />
+      <SettingRow
+        id="run-webhook-failures"
+        title={t("settings.runWebhookFailuresTitle")}
+        help={t("settings.runWebhookFailuresHelp")}
+        control={({ labelId, helpId }) => (
+          <Switch
+            aria-labelledby={labelId}
+            aria-describedby={helpId}
+            checked={s.run_webhook_failures_only ?? false}
+            disabled={url.trim() === ""}
+            onChange={(on) => setS({ ...s, run_webhook_failures_only: on })}
+          />
+        )}
+      />
+      <SettingRow
+        id="run-webhook-test"
+        title={t("settings.runWebhookTestTitle")}
+        help={t("settings.runWebhookTestHelp")}
+        control={() => (
+          <Button
+            variant="neutral"
+            mode="stroke"
+            size="xsmall"
+            aria-label={t("settings.runWebhookTestTitle")}
+            isLoading={testing}
+            disabled={testing || url.trim() === "" || bad}
+            onClick={() => void sendTest()}
+          >
+            {t("settings.runWebhookTestBtn")}
+          </Button>
+        )}
+      />
+    </SettingsGroup>
   );
 }
 

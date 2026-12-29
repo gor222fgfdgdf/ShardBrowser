@@ -362,11 +362,13 @@ pub fn ended(id: &str, outcome: &str, note: &str) {
 }
 
 /// At start: a run kept as going was cut short when the launcher last closed.
-pub fn close_left_running() {
-    let left: Vec<String> = with_lasts(|all| all.iter().filter(|(_, l)| l.result == "running").map(|(k, _)| k.clone()).collect());
-    for id in left {
-        ended(&id, "stopped", "");
+/// Answers them with the time each was due, for the webhook (#253).
+pub fn close_left_running() -> Vec<(String, u64)> {
+    let left: Vec<(String, u64)> = with_lasts(|all| all.iter().filter(|(_, l)| l.result == "running").map(|(k, l)| (k.clone(), l.due)).collect());
+    for (id, _) in &left {
+        ended(id, "stopped", "");
     }
+    left
 }
 
 /// The local time a run was due, for a log line.
@@ -407,14 +409,18 @@ fn may_run_here() -> std::result::Result<(), String> {
 #[cfg(feature = "automation")]
 async fn act(id: &str, name: &str, due: DateTime<Utc>, v: Verdict) {
     let when = local_text(due);
+    let due_s = u64::try_from(due.timestamp()).unwrap_or(0);
+    let tell = |result: &str, why: &str| crate::webhook::send(crate::webhook::RunEvent::not_started(id, name, result, why, due_s), |_| {});
     match v {
         Verdict::Missed => {
             record(id, due, "missed", "");
             eprintln!("[launcher] schedule: \"{name}\" was due at {when}; found late, skipped");
+            tell("missed", "found late: the launcher was closed or the computer asleep when it was due");
         }
         Verdict::Busy => {
             crate::runner::note(id, format!("the scheduled run at {when} was skipped: this run is still going"));
             record(id, due, "skipped", "the previous run was still going");
+            tell("skipped", "the previous run was still going");
         }
         Verdict::Start => {
             let started = match may_run_here() {
@@ -426,6 +432,7 @@ async fn act(id: &str, name: &str, due: DateTime<Utc>, v: Verdict) {
                 Err(why) => {
                     eprintln!("[launcher] schedule: \"{name}\" at {when} did not start: {why}");
                     record(id, due, "refused", &why);
+                    tell("refused", &why);
                 }
             }
         }
@@ -439,8 +446,16 @@ pub fn start() {
     // Made now if missing: making it later moves the space's edition under a save in flight.
     let _ = crate::team::device_id();
     tauri::async_runtime::spawn(async {
-        close_left_running();
+        let cut = close_left_running();
         crate::space::ready().await;
+        if !cut.is_empty() {
+            let projects = crate::space::automation::list().unwrap_or_default();
+            for (id, due) in cut {
+                let name = projects.iter().find(|p| p.id == id).map(|p| p.name.as_str()).unwrap_or("");
+                let ev = crate::webhook::RunEvent::not_started(&id, name, "stopped", "the launcher closed during the run", due);
+                crate::webhook::send(ev, |_| {});
+            }
+        }
         let mut armed: HashMap<String, Armed> = HashMap::new();
         loop {
             let projects = crate::space::automation::list().unwrap_or_default();

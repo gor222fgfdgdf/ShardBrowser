@@ -37,6 +37,10 @@ export type Settings = {
   ext_update_check?: boolean;
   /** #154: the saved proxy the launcher reaches the Web Store through; none, it does not. */
   store_proxy?: string | null;
+  /** #253: http(s) address told how each automation run went; none, no one is. */
+  run_webhook_url?: string | null;
+  /** #253: tell it only of runs that did not finish. */
+  run_webhook_failures_only?: boolean;
 };
 
 /** Where profiles, user-data, extensions and the trash live. */

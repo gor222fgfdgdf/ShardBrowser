@@ -544,6 +544,11 @@ export const handlers: Record<string, Handler> = {
     return ctx.state.api;
   },
   mcp_download: ({ dir }) => `${dir}/shardx-mcp`,
+  // #253: a test event "delivered" to any http(s) address; the backend checks the same.
+  run_webhook_test: ({ url }) => {
+    if (!/^https?:\/\/[^\s/?#]+/i.test(String(url))) throw "not an http or https address";
+    (window as { __shardxMockWebhookTests?: string[] }).__shardxMockWebhookTests = [...((window as { __shardxMockWebhookTests?: string[] }).__shardxMockWebhookTests ?? []), String(url)];
+  },
   data_root_get: () => ({ path: DATA_ROOT, custom: false, migrating: false }),
   // Settings > Storage > Delete all data (reset.rs). The plan counts what
   // would move; its id changes with any count, as the backend's digest does.
