@@ -266,6 +266,12 @@ iframes, web workers, developer tools and headless mode.
   the cursor, and turn recording on to have everything you do written down
   as steps. The Fleet window shows every browser in the run and the step it
   is on, and each run keeps its own log.
+* **Cookie warm-up:** the *Warm up cookies* step visits a list of sites in
+  a random order and reads each one a while, scrolling through the same
+  input engine as a person would, so a new profile gathers cookies and
+  history before it is used. Choose the sites, how many to visit per run
+  and how long to stay; run the project on a folder or a tag to warm up a
+  whole group of profiles.
 * **Human input engine:** every click and keystroke the launcher performs —
   yours and the project's — goes through the browser's own input engine
   rather than synthesised DOM events. Movement has acceleration and

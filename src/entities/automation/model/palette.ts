@@ -18,6 +18,7 @@ import {
   Calculator01Icon,
   Camera01Icon,
   CancelCircleIcon,
+  CookieIcon,
   CancelSquareIcon,
   Clock01Icon,
   CodeIcon,
@@ -141,6 +142,18 @@ export type BlockSpec = {
 };
 
 export type Category = { id: string; label: string; icon?: StepIconData; blocks: BlockSpec[] };
+
+/** The cookie warm-up's sites until the operator lists their own (#281): widely used, and reachable from most countries. */
+const WARMUP_SITES = [
+  "https://www.google.com",
+  "https://www.youtube.com",
+  "https://www.wikipedia.org",
+  "https://www.amazon.com",
+  "https://www.reddit.com",
+  "https://www.bbc.com",
+  "https://www.imdb.com",
+  "https://www.github.com",
+].join("\n");
 
 /** On a click or tap: go on in the tab it opens (runner.rs `follow_new_tab`). */
 const NEW_TAB: ParamSpec = {
@@ -332,6 +345,27 @@ export const PALETTE: Category[] = [
         label: "palette.waitload.label",
         about: "palette.waitload.about",
         params: [{ name: "timeout", label: "palette.waitload.timeout.label", kind: "number", default: 30 }],
+      },
+      {
+        // runner.rs "browse.warmup" (#281).
+        kind: "browse.warmup",
+        icon: CookieIcon,
+        label: "palette.warmup.label",
+        about: "palette.warmup.about",
+        params: [
+          { name: "sites", label: "palette.warmup.sites.label", kind: "textarea", hint: "palette.warmup.sites.hint", default: WARMUP_SITES },
+          { name: "count", label: "palette.warmup.count.label", kind: "number", decimals: 0, min: 0, hint: "palette.warmup.count.hint", default: 5 },
+          { name: "stayMin", label: "palette.warmup.stayMin.label", kind: "number", decimals: 0, min: 0, default: 20 },
+          { name: "stayMax", label: "palette.warmup.stayMax.label", kind: "number", decimals: 0, min: 0, default: 60 },
+          {
+            name: "scroll",
+            label: "palette.warmup.scroll.label",
+            kind: "select",
+            options: ["yes", "no"],
+            optionLabels: { yes: "palette.warmup.scroll.yes", no: "palette.warmup.scroll.no" },
+            default: "yes",
+          },
+        ],
       },
       {
         kind: "tab.open",

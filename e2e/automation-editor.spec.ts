@@ -693,3 +693,28 @@ test("Cancel exports nothing", async ({ page }) => {
   await expect(saveArea(page)).toContainText("Unsaved changes");
   await expect(targetField(page)).toHaveValue("table.costs");
 });
+
+// #281: cookie warm-up, one step: sites in a random order, each read a while.
+test("a cookie warm-up step comes with a list of sites and is saved with it", async ({ page }) => {
+  await openEditor(page);
+  await page.getByRole("button", { name: "Add step" }).click();
+  const picker = page.getByRole("dialog", { name: "Add a step" });
+  await picker.getByRole("combobox").fill("cookies");
+  await picker.getByRole("option", { name: /Warm up cookies/ }).click();
+  const sites = page.getByRole("textbox", { name: "Sites", exact: true });
+  await expect(sites).toHaveValue(/^https:\/\/www\.google\.com\nhttps:\/\/www\.youtube\.com\n/);
+  await expect(page.getByRole("textbox", { name: "Sites per run" })).toHaveValue("5");
+  await expect(page.getByRole("textbox", { name: "Stay at least (s)" })).toHaveValue("20");
+  await expect(page.getByRole("textbox", { name: "Stay at most (s)" })).toHaveValue("60");
+
+  await sites.fill("example.com\nhttps://shop.example");
+  await page.keyboard.press("Tab");
+  await saveButton(page).click();
+  await expect(notice(page, "Project saved")).toBeVisible();
+  const saved = await page.evaluate(() =>
+    (window as unknown as SaveMock).__shardxMock.state.automation
+      .find((p) => p.id === "proj-pricing")!
+      .blocks.find((b) => b.kind === "browse.warmup")?.params,
+  );
+  expect(saved).toMatchObject({ sites: "example.com\nhttps://shop.example", count: 5, stayMin: 20, stayMax: 60, scroll: "yes" });
+});

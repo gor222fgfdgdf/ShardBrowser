@@ -896,6 +896,114 @@ async fn element_text(profile: &str, selector: &str) -> Result<String> {
 }
 
 /// Where the page is now. Empty when the browser will not say.
+/// A scroll by (dx, dy) with the pointer, or the finger, at (px, py).
+async fn scroll_at(profile: &str, mobile: bool, (px, py): (f64, f64), dx: f64, dy: f64) -> Result<()> {
+    if mobile {
+        // A finger scrolls by dragging the content, so it travels
+        // AGAINST the scroll — and it cannot travel further than the
+        // glass. Long scrolls are cut into strokes, the way a hand
+        // swipes several times.
+        touch_front(profile).await;
+        let (vw, vh) = viewport_size(profile).await;
+        let max_x = (vw * 0.6).max(40.0);
+        let max_y = (vh * 0.6).max(40.0);
+        let mut left_x = dx;
+        let mut left_y = dy;
+        // A ceiling on the strokes, so a runaway parameter cannot pin
+        // the worker to one step for ever.
+        for _ in 0..40 {
+            if left_x.abs() < 1.0 && left_y.abs() < 1.0 {
+                break;
+            }
+            let step_x = left_x.clamp(-max_x, max_x);
+            let step_y = left_y.clamp(-max_y, max_y);
+            cdp::page_call(
+                profile,
+                "Motion.touchSwipe",
+                json!({ "fromX": px, "fromY": py,
+                        "toX": px - step_x, "toY": py - step_y,
+                        // A replayed scroll must land the distance it
+                        // was given; a flick adds a fling on top.
+                        "flick": false }),
+            )
+            .await?;
+            left_x -= step_x;
+            left_y -= step_y;
+            tokio::time::sleep(Duration::from_millis(120)).await;
+        }
+        return Ok(());
+    }
+    cdp::page_call(profile, "Motion.createPointer", json!({ "x": px, "y": py })).await?;
+    let mut args = json!({ "deltaY": dy });
+    if dx != 0.0 {
+        args["deltaX"] = json!(dx);
+    }
+    cdp::page_call(profile, "Motion.wheel", args).await?;
+    Ok(())
+}
+
+/// A number in [0, 1], from a fresh uuid's bits, as `var.random` draws one.
+fn random_unit() -> f64 {
+    let b = uuid::Uuid::new_v4();
+    u32::from_le_bytes([b.as_bytes()[0], b.as_bytes()[1], b.as_bytes()[2], b.as_bytes()[3]]) as f64 / u32::MAX as f64
+}
+
+/// The warm-up's sites: one per line or comma, `#` lines left out, `https://`
+/// put in front of a bare name, each once. Only web pages are opened.
+fn warmup_sites(raw: &str) -> Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw.split(&['\n', ','][..]).map(str::trim) {
+        if item.is_empty() || item.starts_with('#') {
+            continue;
+        }
+        let url = if item.contains("://") { item.to_string() } else { format!("https://{item}") };
+        let scheme = url.split("://").next().unwrap_or("").to_ascii_lowercase();
+        if scheme != "http" && scheme != "https" {
+            return Err(anyhow!("the warm-up opens web pages only, not \"{item}\""));
+        }
+        if !out.contains(&url) {
+            out.push(url);
+        }
+    }
+    if out.is_empty() {
+        return Err(anyhow!("no sites to visit: list them one per line"));
+    }
+    Ok(out)
+}
+
+/// `count` of them (0: all) in a random order, so no two runs read the same way.
+fn warmup_order(mut sites: Vec<String>, count: usize, mut unit: impl FnMut() -> f64) -> Vec<String> {
+    for i in (1..sites.len()).rev() {
+        let j = ((unit() * (i + 1) as f64) as usize).min(i);
+        sites.swap(i, j);
+    }
+    if count > 0 {
+        sites.truncate(count);
+    }
+    sites
+}
+
+/// On a page for `stay`: a pause of a few seconds, then a scroll, mostly down
+/// and now and then back up, the way a page is read. A page that does not
+/// scroll is still visited.
+async fn read_a_while(profile: &str, mobile: bool, stay: Duration, scroll: bool, run: &Run) {
+    let end = Instant::now() + stay;
+    loop {
+        let now = Instant::now();
+        if now >= end || run.stop.load(Ordering::Relaxed) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_secs_f64(2.0 + 5.0 * random_unit()).min(end - now)).await;
+        if !scroll || Instant::now() >= end {
+            continue;
+        }
+        let up = random_unit() < 0.2;
+        let dy = (250.0 + 450.0 * random_unit()) * if up { -1.0 } else { 1.0 };
+        let at = viewport_center(profile).await;
+        let _ = scroll_at(profile, mobile, at, 0.0, dy).await;
+    }
+}
+
 async fn current_url(profile: &str) -> String {
     let Ok(hist) = cdp::page_call(profile, "Page.getNavigationHistory", json!({})).await else {
         return String::new();
@@ -2332,47 +2440,47 @@ async fn run_block(
                 Some(sel) => center_waiting(profile, &expand(sel, vars), wait_for(p, vars)).await?,
                 None => viewport_center(profile).await,
             };
-            if bound.mobile {
-                // A finger scrolls by dragging the content, so it travels
-                // AGAINST the scroll — and it cannot travel further than the
-                // glass. Long scrolls are cut into strokes, the way a hand
-                // swipes several times.
-                touch_front(profile).await;
-                let (vw, vh) = viewport_size(profile).await;
-                let max_x = (vw * 0.6).max(40.0);
-                let max_y = (vh * 0.6).max(40.0);
-                let mut left_x = dx;
-                let mut left_y = dy;
-                // A ceiling on the strokes, so a runaway parameter cannot pin
-                // the worker to one step for ever.
-                for _ in 0..40 {
-                    if left_x.abs() < 1.0 && left_y.abs() < 1.0 {
-                        break;
-                    }
-                    let step_x = left_x.clamp(-max_x, max_x);
-                    let step_y = left_y.clamp(-max_y, max_y);
-                    cdp::page_call(
-                        profile,
-                        "Motion.touchSwipe",
-                        json!({ "fromX": px, "fromY": py,
-                                "toX": px - step_x, "toY": py - step_y,
-                                // A replayed scroll must land the distance it
-                                // was given; a flick adds a fling on top.
-                                "flick": false }),
-                    )
-                    .await?;
-                    left_x -= step_x;
-                    left_y -= step_y;
-                    tokio::time::sleep(Duration::from_millis(120)).await;
+            scroll_at(profile, bound.mobile, (px, py), dx, dy).await?;
+        }
+        // Cookie warm-up (#281): sites in a random order, each read a while.
+        "browse.warmup" => {
+            let sites = warmup_sites(&expand(param(p, "sites").unwrap_or(""), vars))?;
+            let count = param_f64(p, "count", vars).unwrap_or(0.0).max(0.0) as usize;
+            let lo = param_f64(p, "stayMin", vars).unwrap_or(20.0).clamp(0.0, 3600.0);
+            let hi = param_f64(p, "stayMax", vars).unwrap_or(60.0).clamp(0.0, 3600.0);
+            let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+            let scroll = param(p, "scroll") != Some("no");
+            let visit = warmup_order(sites, count, random_unit);
+            let n = visit.len();
+            let mut opened = 0;
+            for (i, url) in visit.iter().enumerate() {
+                if run.stop.load(Ordering::Relaxed) {
+                    break;
                 }
-                return Ok(Flow::Next);
+                run.log(format!("warm-up {}/{n}: {url}", i + 1));
+                let before = current_url(profile).await;
+                let wait = cdp::watch(profile);
+                // One site that does not answer is passed over: the rest are still worth a visit.
+                match cdp::page_call(profile, "Page.navigate", json!({ "url": url })).await {
+                    Ok(r) if r.get("errorText").and_then(Value::as_str).is_some_and(|e| !e.is_empty()) => {
+                        run.log(format!("warm-up: {url} did not open ({})", r["errorText"].as_str().unwrap_or("")));
+                        continue;
+                    }
+                    Err(e) => {
+                        run.log(format!("warm-up: {url} did not open ({e:#})"));
+                        continue;
+                    }
+                    Ok(_) => {}
+                }
+                await_load(profile, wait, &before, Duration::from_secs(30)).await;
+                opened += 1;
+                let stay = Duration::from_secs_f64(lo + (hi - lo) * random_unit());
+                read_a_while(profile, bound.mobile, stay, scroll, run).await;
             }
-            cdp::page_call(profile, "Motion.createPointer", json!({ "x": px, "y": py })).await?;
-            let mut args = json!({ "deltaY": dy });
-            if dx != 0.0 {
-                args["deltaX"] = json!(dx);
+            run.log(format!("warm-up: {opened} of {n} sites visited"));
+            if opened == 0 && n > 0 && !run.stop.load(Ordering::Relaxed) {
+                return Err(anyhow!("no site of the warm-up opened"));
             }
-            cdp::page_call(profile, "Motion.wheel", args).await?;
         }
         "type" => {
             if let Some(sel) = param(p, "selector") {
@@ -3226,6 +3334,35 @@ async fn start_as(project_id: &str, scheduled: Option<&str>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    // ---- cookie warm-up (#281) ----
+
+    #[test]
+    fn warmup_sites_are_read_one_per_line_or_comma_each_once() {
+        let got = warmup_sites("example.com\n# a note\n  https://a.example/x , http://b.example\n\nexample.com").unwrap();
+        assert_eq!(got, ["https://example.com", "https://a.example/x", "http://b.example"]);
+    }
+
+    #[test]
+    fn warmup_opens_web_pages_only() {
+        assert!(warmup_sites("javascript://alert(1)").is_err());
+        assert!(warmup_sites("file:///etc/passwd").is_err());
+        assert!(warmup_sites("  \n# only a note").is_err(), "an empty list is a mistake, not a pass");
+    }
+
+    #[test]
+    fn warmup_takes_the_count_asked_in_a_random_order() {
+        let sites: Vec<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
+        // Every draw at the top: each swap trades a site with itself, so the order stays.
+        assert_eq!(warmup_order(sites.clone(), 0, || 0.999), ["a", "b", "c", "d"]);
+        // Every draw at the bottom: each site goes to the front in turn.
+        assert_eq!(warmup_order(sites.clone(), 0, || 0.0), ["b", "c", "d", "a"]);
+        assert_eq!(warmup_order(sites.clone(), 2, || 0.999), ["a", "b"]);
+        assert_eq!(warmup_order(sites.clone(), 9, random_unit).len(), 4, "more than there are is all of them");
+        let mut seen = warmup_order(sites, 0, random_unit);
+        seen.sort();
+        assert_eq!(seen, ["a", "b", "c", "d"], "each site once");
+    }
+
     use super::*;
 
     fn block(kind: &str, params: serde_json::Value) -> automation::Block {
