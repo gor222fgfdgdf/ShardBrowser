@@ -329,6 +329,8 @@ export type ProfileStore = {
   regenerateFingerprints: (ids: string[]) => Promise<number>;
   /** Creates profiles from JSON on the clipboard. */
   importFromClipboard: () => Promise<void>;
+  /** Profiles made elsewhere (a table import): selected, the first brought into view (IFACE-14). */
+  noteArrived: (ids: string[]) => void;
 };
 
 /** Edits a stored profile field by round-tripping the whole profile JSON, so
@@ -1757,6 +1759,13 @@ export const useProfile = create<ProfileStore>((set, get) => ({
     }
     if (skipped > 0) toast.info(t("useProfile.regenerateSkippedRunning", { n: skipped }));
     return changed;
+  },
+
+  noteArrived: (ids) => {
+    const known = new Set(get().profiles.map((p) => p.id));
+    const arrived = ids.filter((id) => known.has(id));
+    markArrived(set, get, arrived);
+    if (arrived.length > 0) uiBridge.arrived?.(arrived);
   },
 
   // Paste profile JSON from clipboard → fresh profiles.

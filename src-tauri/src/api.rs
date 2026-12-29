@@ -1346,41 +1346,12 @@ async fn create_from_template(
     let door = Door("POST /templates/:id/profiles");
     let body = body.map(|b| b.0).unwrap_or_default();
     let tpl = space::templates::get(&id).map_err(fail(StatusCode::NOT_FOUND))?;
-    let (mut cfg, fid) =
-        crate::profile_from_template(crate::main_window().as_ref(), &tpl).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     let name = body.name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| numbered(&tpl.name));
-    cfg.insert("name".into(), json!(name));
-    cfg.insert("notes".into(), json!(body.notes.unwrap_or_default()));
-    let folder = body.folder.unwrap_or_else(|| tpl.folder.clone());
-    let proxies: Vec<String> = space::proxy::list().map(|l| l.into_iter().map(|p| p.id).collect()).unwrap_or_default();
-    let extensions: Vec<String> = space::extensions::list().map(|l| l.into_iter().map(|e| e.id).collect()).unwrap_or_default();
-    let meta = cfg.entry("_meta").or_insert_with(|| json!({})).as_object_mut().ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "no _meta"))?;
-    meta.insert("folder".into(), json!(folder));
-    if meta.get("proxy_id").and_then(Value::as_str).is_some_and(|p| !proxies.iter().any(|x| x == p)) {
-        meta.insert("proxy_id".into(), Value::Null);
-    }
-    if let Some(Value::Array(ids)) = meta.get_mut("extensions") {
-        ids.retain(|e| e.as_str().is_some_and(|e| extensions.iter().any(|x| x == e)));
-    }
-    let stored: space::profile::StoredProfile =
-        serde_json::from_value(Value::Object(cfg)).map_err(fail(StatusCode::BAD_REQUEST))?;
-    let made = space::profile::Made {
-        proxy_id: stored.meta.proxy_id.as_deref(),
-        inline_proxy: false,
-        extensions: !stored.meta.extensions.is_empty(),
-    };
-    space::profile::check_create(door, &t, &folder, &made).map_err(fail(StatusCode::FORBIDDEN))?;
-    let pm = space::profile::save(door, &t, stored, Default::default()).await.map_err(fail(StatusCode::BAD_REQUEST))?;
-    let known: Vec<String> = space::tags::list().map(|s| s.tags.into_iter().map(|x| x.id).collect()).unwrap_or_default();
-    let tags: Vec<String> = tpl.tags.iter().filter(|x| known.contains(x)).cloned().collect();
-    if !tags.is_empty() {
-        let by_profile = std::collections::BTreeMap::from([(pm.id.clone(), tags)]);
-        if let Err(e) = space::tags::assign(Door("tag_assign"), &t, by_profile).await {
-            eprintln!("[api] profile {} made from template {id} without its tags: {e:#}", pm.id);
-        }
-        crate::notify_store_changed("tags");
-    }
-    crate::notify_store_changed("profiles");
+    let req = crate::FromTemplate { name, notes: body.notes.unwrap_or_default(), folder: body.folder, ..Default::default() };
+    let (pm, fid) = crate::create_from_template(crate::main_window().as_ref(), &t, door, &tpl, req).await.map_err(|e| match e {
+        crate::MadeError::Refused(s) => err(StatusCode::FORBIDDEN, s),
+        crate::MadeError::Bad(s) => err(StatusCode::BAD_REQUEST, s),
+    })?;
     let mut out = serde_json::to_value(&pm).unwrap_or(Value::Null);
     if let Some(o) = out.as_object_mut() {
         o.insert("fingerprint_id".into(), json!(fid));

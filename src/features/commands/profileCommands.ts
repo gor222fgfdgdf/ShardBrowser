@@ -535,6 +535,14 @@ export const PROFILE_COMMANDS: readonly Command[] = [
     disabled: createRefusal,
     run: async () => { if (await useNav.getState().setSection("profiles")) await data().importFromClipboard(); },
   },
+  // #251: a table of profiles, one row each, checked before any is made.
+  {
+    ...LIST, id: "profile.importCsv", scope: "page", group: "create", icon: DownloadIcon,
+    label: () => t("commands.importProfilesCsv"),
+    surfaces: ["pageMenu", "palette"],
+    disabled: createRefusal,
+    run: async () => { if (await useNav.getState().setSection("profiles")) ui().openCsvImport(); },
+  },
   // Edit view: a custom View's own filters are locked on the list; this opens
   // them for change, with Save view and Cancel beside the title. Listed only
   // while a custom View is open and not already being edited.

@@ -6,7 +6,7 @@ export const EPOCH_WRITES: ReadonlySet<string> = new Set([
   "extension_delete", "extension_import", "extension_import_url",
   "extension_link_source", "extension_update", "extension_updates_check",
   "folder_add", "folder_delete", "folder_import", "folder_meta_set", "folder_rename",
-  "profile_bind_proxy", "profile_clone", "profile_create_from_template", "profile_delete", "profile_import",
+  "profile_bind_proxy", "profile_clone", "profile_create_from_row", "profile_create_from_template", "profile_delete", "profile_import",
   "profile_save", "profile_set_folder", "profile_set_pin", "profile_template_delete", "profile_template_save",
   "proxy_bulk_import", "proxy_bulk_save", "proxy_change_ip", "proxy_delete", "proxy_save",
   "ps_import_order",

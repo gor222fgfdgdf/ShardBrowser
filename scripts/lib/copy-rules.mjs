@@ -21,7 +21,7 @@ export const PROPER = new Set([
 
 /** The keys of the profile template's own copy (#145): the one place “template”
  *  is the word, for a Profile template, never for a fingerprint (CONTEXT.md). */
-const PROFILE_TEMPLATE_KEY = /^(?:templates\.|commands\.saveAsTemplate$|settings\.(?:tabTemplates|templates\w*)$|team\.trashKindTemplate$|sync\.kindFoldersHelp$)/;
+const PROFILE_TEMPLATE_KEY = /^(?:templates\.|commands\.saveAsTemplate$|settings\.(?:tabTemplates|templates\w*)$|team\.trashKindTemplate$|sync\.kindFoldersHelp$|csvImport\.(?:fieldTemplate|help|problemUnknownTemplate)$)/;
 
 /** Words the glossary replaces (CONTEXT.md, "Words in the interface"). `except`
  *  names the keys a word is the glossary's own in. */

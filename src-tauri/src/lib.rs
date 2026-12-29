@@ -1591,6 +1591,128 @@ pub fn profile_from_template(
     Ok((cfg, fid))
 }
 
+/// What a profile made from a template is given beyond it (#145, #251).
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct FromTemplate {
+    pub name: String,
+    #[serde(default)]
+    pub notes: String,
+    /// None: the template's folder.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// A saved proxy's id in place of the template's; None keeps the template's.
+    #[serde(default)]
+    pub proxy_id: Option<String>,
+    /// Tag ids beside the template's.
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// Why a profile from a template was not made: refused by the team, or not right.
+pub enum MadeError {
+    Refused(String),
+    Bad(String),
+}
+
+/// A new profile from `tpl`, with a fingerprint of its own drawn from its
+/// source. A proxy, extension or tag this space no longer has is left out.
+/// Answers the profile and the library fingerprint it was drawn from.
+pub async fn create_from_template(
+    window: Option<&tauri::WebviewWindow>,
+    t: &space::Ticket,
+    door: space::Door,
+    tpl: &space::templates::ProfileTemplate,
+    req: FromTemplate,
+) -> Result<(space::profile::ProfileMeta, String), MadeError> {
+    let bad = |e: String| MadeError::Bad(e);
+    let (mut cfg, fid) = profile_from_template(window, tpl).map_err(bad)?;
+    cfg.insert("name".into(), serde_json::json!(req.name));
+    cfg.insert("notes".into(), serde_json::json!(req.notes));
+    let folder = req.folder.unwrap_or_else(|| tpl.folder.clone());
+    let proxies: Vec<String> = space::proxy::list().map(|l| l.into_iter().map(|p| p.id).collect()).unwrap_or_default();
+    let extensions: Vec<String> = space::extensions::list().map(|l| l.into_iter().map(|e| e.id).collect()).unwrap_or_default();
+    let meta = cfg.entry("_meta").or_insert_with(|| serde_json::json!({})).as_object_mut().ok_or_else(|| bad("no _meta".into()))?;
+    meta.insert("folder".into(), serde_json::json!(folder));
+    if let Some(p) = req.proxy_id.filter(|p| !p.is_empty()) {
+        if !proxies.contains(&p) {
+            return Err(bad(format!("no saved proxy has the id {p}")));
+        }
+        meta.insert("proxy_id".into(), serde_json::json!(p));
+    }
+    if meta.get("proxy_id").and_then(Value::as_str).is_some_and(|p| !proxies.iter().any(|x| x == p)) {
+        meta.insert("proxy_id".into(), Value::Null);
+    }
+    if let Some(Value::Array(ids)) = meta.get_mut("extensions") {
+        ids.retain(|e| e.as_str().is_some_and(|e| extensions.iter().any(|x| x == e)));
+    }
+    let stored: space::profile::StoredProfile = serde_json::from_value(Value::Object(cfg)).map_err(|e| bad(e.to_string()))?;
+    let made = space::profile::Made {
+        proxy_id: stored.meta.proxy_id.as_deref(),
+        inline_proxy: false,
+        extensions: !stored.meta.extensions.is_empty(),
+    };
+    space::profile::check_create(door, t, &folder, &made).map_err(|e| MadeError::Refused(e.to_string()))?;
+    let pm = space::profile::save(door, t, stored, Default::default()).await.map_err(|e| bad(e.to_string()))?;
+    let known: Vec<String> = space::tags::list().map(|s| s.tags.into_iter().map(|x| x.id).collect()).unwrap_or_default();
+    let mut tags: Vec<String> = tpl.tags.iter().chain(req.tags.iter()).filter(|x| known.contains(x)).cloned().collect();
+    tags.dedup();
+    if !tags.is_empty() {
+        let by_profile = std::collections::BTreeMap::from([(pm.id.clone(), tags)]);
+        if let Err(e) = space::tags::assign(space::Door("tag_assign"), t, by_profile).await {
+            eprintln!("[launcher] profile {} made from template {} without its tags: {e:#}", pm.id, tpl.id);
+        }
+        notify_store_changed("tags");
+    }
+    notify_store_changed("profiles");
+    Ok((pm, fid))
+}
+
+/// One row of a table of profiles (#251), its names already turned into ids.
+#[derive(Debug, Default, serde::Deserialize)]
+struct ImportRow {
+    #[serde(flatten)]
+    made: FromTemplate,
+    /// None: the space's default template, else a fingerprint of this computer's OS.
+    #[serde(default)]
+    template_id: Option<String>,
+    /// A JSON array of cookies, as Export cookies writes them. A file the
+    /// table names is read in the window, picked by the user (SEC-07): no
+    /// path comes here.
+    #[serde(default)]
+    cookies: Option<Vec<space::cookies::Cookie>>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct ImportedRow {
+    profile: space::profile::ProfileMeta,
+    /// Cookies brought in, when the row had some.
+    cookies: Option<usize>,
+    /// Why they were not, when they were not: the profile is made either way.
+    cookies_error: Option<String>,
+}
+
+/// Makes the profile one row of a table names (#251), each with a fingerprint of its own.
+#[tauri::command]
+async fn profile_create_from_row(window: tauri::WebviewWindow, row: ImportRow, epoch: Option<u64>) -> Result<ImportedRow, String> {
+    let t = ticket(epoch)?;
+    let tpl = match row.template_id.as_deref().filter(|s| !s.is_empty()) {
+        Some(id) => space::templates::get(id).map_err(|e| e.to_string())?,
+        None => space::templates::list().unwrap_or_default().into_iter().find(|t| t.is_default).unwrap_or_default(),
+    };
+    let door = space::Door("profile_create_from_row");
+    let (profile, _) = create_from_template(Some(&window), &t, door, &tpl, row.made).await.map_err(|e| match e {
+        MadeError::Refused(s) | MadeError::Bad(s) => s,
+    })?;
+    let (n, why) = match row.cookies {
+        None => (None, None),
+        Some(c) => match space::cookies::import_profile(&profile.id, c).await {
+            Ok(n) => (Some(n), None),
+            Err(e) => (None, Some(e.to_string())),
+        },
+    };
+    Ok(ImportedRow { profile, cookies: n, cookies_error: why })
+}
+
 /// Merge library fingerprint into fresh profile map; tz/lang/geo set to "auto" sentinel.
 pub fn merge_library_fingerprint(
     template_id: &str,
@@ -3166,6 +3288,7 @@ pub fn run() {
             cookies_export,
             cookies_export_to_file,
             cookies_import,
+            profile_create_from_row,
             mcp_download,
             runtime::runtime_status,
             runtime::runtime_install,
@@ -3679,5 +3802,29 @@ mod command_future_tests {
         for (name, size) in &sizes {
             assert!(*size < 64 * 1024, "{name} future is {size} bytes");
         }
+    }
+}
+
+#[cfg(test)]
+mod import_row_tests {
+    use super::ImportRow;
+    use serde_json::json;
+
+    /// #251: a row as the table dialog sends it, names already ids; what it leaves out is the template's.
+    #[test]
+    fn a_row_reads_with_what_it_leaves_out_left_to_the_template() {
+        let full: ImportRow = serde_json::from_value(json!({
+            "name": "Shop 10", "notes": "first", "folder": "Shops", "proxy_id": "px-1", "tags": ["t1"],
+            "template_id": "pt-1", "cookies": [{ "name": "a", "value": "b", "domain": ".x.com" }],
+        }))
+        .unwrap();
+        assert_eq!((full.made.name.as_str(), full.made.folder.as_deref(), full.made.proxy_id.as_deref()), ("Shop 10", Some("Shops"), Some("px-1")));
+        assert_eq!(full.made.tags, ["t1"]);
+        assert_eq!(full.template_id.as_deref(), Some("pt-1"));
+        assert_eq!(full.cookies.map(|c| c.len()), Some(1));
+
+        let bare: ImportRow = serde_json::from_value(json!({ "name": "Shop 11" })).unwrap();
+        assert!(bare.made.folder.is_none() && bare.made.proxy_id.is_none() && bare.template_id.is_none());
+        assert!(bare.made.tags.is_empty() && bare.made.notes.is_empty() && bare.cookies.is_none());
     }
 }

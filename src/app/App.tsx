@@ -17,7 +17,7 @@ import { WhatsNewGate } from "../widgets/WhatsNewGate";
 import { PsTrialModal } from "../features/proxyshard";
 import { ProfilesPage } from "../pages/profiles";
 import { ShellWindowControls } from "../widgets/WindowControls/WindowControls";
-import { AssignProxiesHost, FolderDialog } from "../features/manage-profiles";
+import { AssignProxiesHost, CsvImportDialog, FolderDialog } from "../features/manage-profiles";
 import { ViewDialog } from "../features/manage-views";
 import { ProfileFormDialog, SaveTemplateDialog } from "../features/profile-form";
 import { CommandPalette } from "../features/command-palette";
@@ -355,6 +355,7 @@ function Shell() {
       <WhatsNewHost />
       <FolderDialog />
       <AssignProxiesHost />
+      <CsvImportDialog />
       <ViewDialog />
       <ProfileFormDialog />
       {/* Over the profile form: "Save as template" is asked from there too. */}

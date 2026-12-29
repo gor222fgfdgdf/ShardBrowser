@@ -12,6 +12,22 @@ export const profileSetPin = (id: string, pinned: boolean) => invoke("profile_se
 export const profileSetFolder = (id: string, folder: string) => invoke("profile_set_folder", { id, folder });
 export const profileBindProxy = (profileId: string, proxyId: string | null) => invoke("profile_bind_proxy", { profileId, proxyId });
 export const profileImport = (payloads: any[]) => invoke<number>("profile_import", { payloads });
+/** One row of a table of profiles (#251), its names already turned into ids. */
+export type ImportRow = {
+  name: string;
+  notes: string;
+  /** Empty: no folder. */
+  folder: string;
+  proxy_id: string | null;
+  tags: string[];
+  /** Null: the space's default template, else a fingerprint of this computer's OS. */
+  template_id: string | null;
+  /** As Export cookies writes them; a file the table names is read in the window first (SEC-07). */
+  cookies: unknown[] | null;
+};
+export type ImportedRow = { profile: ProfileMeta; cookies: number | null; cookies_error: string | null };
+/** Makes the profile a row names, with a fingerprint of its own; cookies trouble leaves it made. */
+export const profileCreateFromRow = (row: ImportRow) => invoke<ImportedRow>("profile_create_from_row", { row });
 /** Seals the profile with its own password (#127); answers its row, now `protected`. */
 export const profileProtect = (id: string, password: string) => invoke<ProfileMeta>("profile_protect", { id, password });
 /** Opens the seal for good; answers its row. */

@@ -6,6 +6,7 @@ export { InlineText } from "./ui/InlineText";
 export { ProxyCellPopover } from "./ui/ProxyCellPopover";
 export { FolderCellMenu } from "./ui/FolderCellMenu";
 export { AssignProxiesHost } from "./ui/AssignProxiesHost";
+export { CsvImportDialog } from "./ui/CsvImportDialog";
 export { NewProfileButton } from "./ui/NewProfileButton";
 export { ImportProfilesButton } from "./ui/ImportProfilesButton";
 export { ProfilesMoreMenu } from "./ui/ProfilesMoreMenu";

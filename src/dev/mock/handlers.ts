@@ -698,6 +698,28 @@ export const handlers: Record<string, Handler> = {
     ctx.save();
     return metaOf(p);
   },
+  // #251: one row of a table; the default template's fingerprint, else the library's first.
+  profile_create_from_row: ({ row }, ctx) => {
+    const r = row as { name: string; notes: string; folder: string; proxy_id: string | null; tags: string[]; template_id: string | null; cookies: unknown[] | null };
+    const templates = ctx.state.templates ?? [];
+    const tpl = r.template_id ? templates.find((x) => x.id === r.template_id) : templates.find((x) => x.is_default);
+    if (r.template_id && !tpl) throw `no template ${r.template_id}`;
+    const fp = ctx.state.fingerprints.find((f) => f.id === tpl?.source.library) ?? ctx.state.fingerprints[0];
+    const p = profileFromFingerprint(fp, r.name, r.folder);
+    p.notes = r.notes;
+    if (r.proxy_id) {
+      if (!ctx.state.proxies.some((x) => x.id === r.proxy_id)) throw `no saved proxy has the id ${r.proxy_id}`;
+      p._meta.proxy_id = r.proxy_id;
+    }
+    ctx.state.profiles[p._meta.id] = p;
+    ctx.state.order.push(p._meta.id);
+    const tags = [...new Set([...(tpl?.tags ?? []), ...r.tags])];
+    if (tags.length && ctx.state.tags) assignTags(ctx.state.tags, { [p._meta.id]: tags });
+    ctx.save();
+    const noted = (window as { __shardxMockCsvRows?: unknown[] }).__shardxMockCsvRows ??= [];
+    noted.push(r);
+    return { profile: metaOf(p), cookies: r.cookies ? r.cookies.length : null, cookies_error: null };
+  },
   process_list: (_a, { state }) => Object.entries(state.running).filter(([id]) => state.profiles[id]).map(([profile_id, r]) => ({ profile_id, pid: r.pid, uptime_ms: Date.now() - r.started })),
   // A synced profile's session goes up as its browser closes.
   process_kill: ({ profileId }, ctx) => {

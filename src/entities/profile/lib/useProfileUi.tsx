@@ -106,6 +106,10 @@ export type ProfileUiStore = {
   viewDialog: ViewDialogTarget | null;
   editing: InlineEdit | null;
   assign: AssignTarget | null;
+  /** "Import from CSV" is open (#251). */
+  csvImport: boolean;
+  openCsvImport: () => void;
+  closeCsvImport: () => void;
   /** Opens Assign proxies: from the bulk bar, a refused Start, or a deleted proxy's profiles. */
   openAssign: (ids: string[]) => void;
   /** Opens the same dialog from the other side: the Proxies page's "Assign to profiles…". */
@@ -300,6 +304,9 @@ export const useProfileUi = create<ProfileUiStore>((set, get) => ({
   viewDialog: null,
   editing: null,
   assign: null,
+  csvImport: false,
+  openCsvImport: () => set({ csvImport: true }),
+  closeCsvImport: () => set({ csvImport: false }),
   openAssign: (ids) => set({ assign: { ids } }),
   openAssignFrom: (from) => set({ assign: from.kind === "profiles" ? { ids: from.profileIds } : { ids: [], from } }),
   closeAssign: () => set({ assign: null }),

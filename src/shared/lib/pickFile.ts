@@ -20,6 +20,30 @@ export function clipboardTooBig(text: string): string | null {
     : null;
 }
 
+/// Asks for any number of files with the webview's own picker and reads each
+/// as text, as `pickTextFile` does one. A file over `maxBytes` is refused
+/// before any is read. Empty when the user cancels.
+export function pickTextFiles({ accept, maxBytes }: { accept: string; maxBytes: number }): Promise<{ name: string; text: string }[]> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.multiple = true;
+    input.hidden = true;
+    const done = () => input.remove();
+    input.addEventListener("change", () => {
+      const files = [...(input.files ?? [])];
+      done();
+      const big = files.find((f) => f.size > maxBytes);
+      if (big) { reject(new FileTooBig(big.name, maxBytes)); return; }
+      Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() }))).then(resolve, reject);
+    }, { once: true });
+    input.addEventListener("cancel", () => { done(); resolve([]); }, { once: true });
+    document.body.append(input);
+    input.click();
+  });
+}
+
 /// Asks for one file with the webview's own picker and reads it as text. The
 /// file never passes through a backend command that can read any path
 /// (SEC-07, backend B7), and one over `maxBytes` is refused before it is

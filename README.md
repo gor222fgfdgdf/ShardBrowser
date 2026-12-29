@@ -214,6 +214,25 @@ iframes, web workers, developer tools and headless mode.
   Chrome sessions ("Continue where you left off" without the
   crash-restore bubble), bulk import, folder / tag organization, pin
   to top, clone.
+* **Import from CSV:** *More actions > Import profiles from CSV* takes a
+  file or a pasted table (comma, semicolon or tab separated) with a row
+  per profile. Columns are matched by their names (`name`, `folder`,
+  `tags`, `proxy`, `notes`, `cookies`, `template`) and can be picked by
+  hand. Every row is checked before anything is made: a missing name, an
+  unknown template or a proxy cell that is neither a saved proxy's name
+  nor a proxy line is shown on its row, and a name already in use can be
+  skipped. Each profile gets a fingerprint of its own from its template
+  (the default template, or this computer's OS when there is none). Tags
+  split on `;` or `|` and are created when missing; a new proxy line is
+  saved once; a cookies cell is a JSON array or the name of an exported
+  cookies file, which you then pick with *Choose cookie files* (the
+  launcher never reads a path a table gives it).
+
+  ```csv
+  name,folder,tags,proxy,notes,cookies
+  Shop 1,Shops,Warm; EU,socks5://user:pass@1.2.3.4:1080,First account,/home/me/shop1-cookies.json
+  Shop 2,Shops,Warm,ProxyShard resi US,,
+  ```
 * **Fingerprint library:** 220 starter profiles shipped via CDN
   (31 mac-arm64 / 120 windows-x64 / 19 linux-x64 / 50 android). Profile
   editor randomizes CPU / RAM / platform-version when you change the
