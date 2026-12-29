@@ -466,6 +466,37 @@ re-download mid-process (e.g. CI scenarios):
 sdk.runtime.install(force=True)
 ```
 
+## Engine version and the version pages see
+
+`browser.version` and `CHROMIUM_VERSION` name the engine's own build: the Chromium it was
+built from, `159.0.8154.58` in 2.1.9. A page sees something else on
+purpose. `Sec-CH-UA-Full-Version-List`, `Sec-CH-UA-Full-Version` and
+`navigator.userAgentData.getHighEntropyValues(["fullVersionList"])` report
+the build stock Chrome is shipped for the OS the profile claims. Google
+ships one major under several builds: 159 went out as `159.0.8154.59` for
+macOS and Windows and as `.58` for Linux, so a Windows or macOS profile
+reports `.59` while the engine underneath is `.58`. A Windows profile
+reporting a build no Windows Chrome has would stand out; this one matches
+stock Chrome on the same OS. A phone profile reports the Chrome for Android
+build of the same major. The user agent string says only `Chrome/159.0.0.0`,
+as stock Chrome's does, so it never differs.
+
+The builds come from the runtime manifest (`desktop_chromium_versions` and
+`android_chromium_version`, keyed as `navigator.platform` names the OS) and
+are written into the profile's `client_hints` (`brand_full_version`,
+`chrome_build`, `chrome_patch`) at launch. A build of another major than the
+engine's is never used: the profile then reports the engine's own.
+
+```python
+engine = sdk.runtime.chromium_version                                  # "159.0.8154.58"
+claimed = sdk.runtime.claimed_chromium_version("Windows", False) or engine  # "159.0.8154.59"
+# What one page sees:
+seen = page.evaluate('navigator.userAgentData.getHighEntropyValues(["fullVersionList"])')
+```
+
+The runtime's versions are known once it is installed (`sdk.runtime.install()`,
+or the first `session`/`launch`).
+
 ## License
 
 MIT (this SDK). The Chromium-fork engine binary downloaded at runtime

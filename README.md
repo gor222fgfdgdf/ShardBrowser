@@ -861,6 +861,12 @@ server-side worker without installing the GUI.
 * **Node:** [sdks/node/README.md](sdks/node/README.md), `npm install @proxyshard/shardx`
 * **Rust:** [sdks/rust/README.md](sdks/rust/README.md), `cargo add shardx`
 
+The engine's own version (`browser.version()`, CDP `Browser.getVersion`) can
+differ in its last number from the full version pages see in Client Hints:
+a profile reports the build stock Chrome is shipped for the OS it claims,
+which Google sometimes numbers apart (159 went out as `.59` for macOS and
+Windows, `.58` for Linux). Each SDK's README says where both come from.
+
 ### 5. Team spaces and sync (self-hosted)
 
 **Team spaces** let several people work with the same profiles through a
