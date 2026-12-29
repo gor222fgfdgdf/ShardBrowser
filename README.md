@@ -471,6 +471,35 @@ sudo apt install -y \
   libgbm1 libpango-1.0-0 libcairo2 libasound2 libxshmfence1
 ```
 
+### Ubuntu 23.10 and later
+
+Ubuntu 23.10 and later (24.04 included) give no user namespace to a program
+AppArmor has no profile for, and the browser engine's sandbox needs one: a
+profile's browser then closes as soon as it starts. Check with:
+
+```bash
+sysctl kernel.apparmor_restrict_unprivileged_userns
+```
+
+If it prints `= 1`, give the engine a profile of its own. This one lets it
+make user namespaces and changes nothing else:
+
+```bash
+sudo tee /etc/apparmor.d/shardbrowser-engine <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+
+profile shardbrowser-engine @{HOME}/.local/share/shardx-launcher/runtime/ShardX-Linux/chrome flags=(unconfined) {
+  userns,
+  include if exists <local/shardbrowser-engine>
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/shardbrowser-engine
+```
+
+The engine is updated in place, so the profile keeps working after an
+update.
+
 ### Option B: build from source
 
 Run these commands from the repository root:

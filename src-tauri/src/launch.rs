@@ -1104,10 +1104,20 @@ async fn start_browser(bin: &Path, input: LaunchInput, opts: &LaunchOpts<'_>) ->
     }
     // A profile kept on a server ends with the launcher where the OS allows;
     // its reaper (started when it was opened) closes it everywhere.
-    let (child, tie) = match &remote {
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let (mut child, tie) = match &remote {
         Some(_) => process::spawn_tied(cmd).await.context("start the ShardBrowser engine")?,
         None => (cmd.spawn().context("start the ShardBrowser engine")?, process::Tie::default()),
     };
+    #[cfg(target_os = "linux")]
+    if sandbox::refused(bin, child.id(), &args) {
+        // A browser still up past the wait was not refused after all, and goes on as any other.
+        if let Ok(Ok(status)) = tokio::time::timeout(sandbox::WAIT, child.wait()).await {
+            if !status.success() {
+                anyhow::bail!(sandbox::explain(bin));
+            }
+        }
+    }
     let pid = Tracker::shared().track(profile_id.clone(), child, udd.clone(), exit, ext_ids);
 
     if let Some(s) = &remote {
@@ -1802,10 +1812,79 @@ fn host_locale() -> Option<String> {
     None
 }
 
+/// Ubuntu 23.10 and later give no user namespace to a program AppArmor has no
+/// profile for, and the engine's sandbox is built on one: the engine ends at
+/// once with "No usable sandbox!", no window and nothing on the screen (#276).
+#[cfg(any(target_os = "linux", test))]
+mod sandbox {
+    #[cfg(target_os = "linux")]
+    use std::path::Path;
+
+    /// How long a refused engine takes to end, at most; one still up past it was not refused.
+    #[cfg(target_os = "linux")]
+    pub const WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+    /// Whether the engine just started as `pid` is one AppArmor keeps from its sandbox.
+    #[cfg(target_os = "linux")]
+    pub fn refused(bin: &Path, pid: Option<u32>, args: &[String]) -> bool {
+        let read = |p: &str| std::fs::read_to_string(p).ok();
+        let restrict = read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
+        // The label the kernel gave the engine when it started, read before it can end.
+        let label = pid.and_then(|p| {
+            read(&format!("/proc/{p}/attr/apparmor/current")).or_else(|| read(&format!("/proc/{p}/attr/current")))
+        });
+        is_refused(restrict.as_deref(), label.as_deref(), setuid_sandbox(bin), args)
+    }
+
+    pub fn is_refused(restrict: Option<&str>, label: Option<&str>, setuid_sandbox: bool, args: &[String]) -> bool {
+        // "unprivileged_userns" is the profile an unconfined program is moved to once it asks.
+        let unconfined = label.map(str::trim).is_some_and(|l| l == "unconfined" || l.starts_with("unprivileged_userns"));
+        restrict.is_some_and(|r| r.trim() == "1")
+            && unconfined
+            // Chromium's older sandbox needs no namespace, when root owns it with the setuid bit.
+            && !setuid_sandbox
+            && !args.iter().any(|a| a == "--no-sandbox")
+    }
+
+    #[cfg(target_os = "linux")]
+    fn setuid_sandbox(bin: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        ["chrome_sandbox", "chrome-sandbox"].iter().any(|name| {
+            std::fs::metadata(bin.with_file_name(name)).is_ok_and(|m| m.uid() == 0 && m.mode() & 0o4000 != 0)
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn explain(bin: &Path) -> String {
+        format!(
+            "the browser engine closed as it started: this computer's AppArmor gives it no user \
+             namespace for its sandbox (Ubuntu 23.10 and later). Give {} an AppArmor profile \
+             that allows one, as “Ubuntu 23.10 and later” in the README shows",
+            bin.display()
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::fill_window_from_screen;
     use serde_json::json;
+
+    /// #276: what AppArmor does to the engine's sandbox, from what Linux says of it.
+    #[test]
+    fn an_unconfined_engine_is_refused_its_sandbox_only_where_apparmor_restricts() {
+        use super::sandbox::is_refused;
+        let none: Vec<String> = vec![];
+        assert!(is_refused(Some("1\n"), Some("unconfined\n"), false, &none));
+        assert!(is_refused(Some("1\n"), Some("unprivileged_userns (enforce)\n"), false, &none));
+        // No restriction, a profile of its own, a setuid sandbox, or no sandbox asked for.
+        assert!(!is_refused(Some("0\n"), Some("unconfined\n"), false, &none));
+        assert!(!is_refused(None, Some("unconfined\n"), false, &none));
+        assert!(!is_refused(Some("1\n"), Some("shardbrowser-engine (unconfined)\n"), false, &none));
+        assert!(!is_refused(Some("1\n"), None, false, &none));
+        assert!(!is_refused(Some("1\n"), Some("unconfined\n"), true, &none));
+        assert!(!is_refused(Some("1\n"), Some("unconfined\n"), false, &["--no-sandbox".to_string()]));
+    }
 
     /// I4: the local API and a run start profiles through here, not through
     /// the UI's own check, so the lock is checked here.
