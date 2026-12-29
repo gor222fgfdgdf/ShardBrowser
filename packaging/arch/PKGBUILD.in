@@ -1,0 +1,34 @@
+# Maintainer: ShardBrowser <https://github.com/ProxyShard/ShardBrowser>
+#
+# Made by the release workflow from packaging/arch/PKGBUILD.in, and attached
+# to each release as shardbrowser-launcher-bin-aur.tar.gz (#107). It installs
+# the launcher's .deb as it is, on this system's own WebKitGTK, Mesa and
+# Wayland libraries instead of the copies built for Ubuntu that the AppImage
+# carries, so it starts on Mesa 25 and later (#242).
+
+pkgname=shardbrowser-launcher-bin
+_asset=ShardBrowser.Launcher
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Profiles, proxies, fingerprints and automation for the ShardBrowser engine'
+arch=('x86_64')
+url='https://github.com/ProxyShard/ShardBrowser'
+license=('MIT')
+# The launcher's window and its tray icon, then what the engine it downloads
+# on first start links against.
+depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator'
+         'unzip' 'nss' 'nspr' 'at-spi2-core' 'libcups' 'libxkbcommon'
+         'libxcomposite' 'libxdamage' 'libxfixes' 'libxrandr' 'mesa'
+         'pango' 'cairo' 'alsa-lib' 'libxshmfence' 'ttf-liberation')
+provides=('shardbrowser-launcher')
+conflicts=('shardbrowser-launcher' 'shardx-launcher-bin')
+options=('!strip' '!debug')
+source=("${pkgname}-${pkgver}.deb::${url}/releases/download/v${pkgver}/${_asset}_${pkgver}_amd64.deb"
+        "${pkgname}-${pkgver}-LICENSE::https://raw.githubusercontent.com/ProxyShard/ShardBrowser/v${pkgver}/LICENSE")
+sha256sums=('@DEB_SHA256@'
+            '@LICENSE_SHA256@')
+@PGP@
+package() {
+  bsdtar -xf data.tar.gz -C "$pkgdir"
+  install -Dm644 "${pkgname}-${pkgver}-LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

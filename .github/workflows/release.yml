@@ -17,7 +17,8 @@
 # Artifacts attached to the Release:
 #   * macOS arm64 — .dmg + .app.tar.gz
 #   * Windows x64 — .msi installer + portable .exe
-#   * Linux x64   — .AppImage + .deb
+#   * Linux x64   — .AppImage + .deb, and the Arch package's PKGBUILD
+#   * SHA256SUMS over all of them; with a release key, PGP signatures too (#107)
 #   * the team server — shardbrowser-team-server-{linux-x64,linux-arm64,macos-arm64}.tar.gz
 #     and shardbrowser-team-server.exe (Windows x64), each holding the program
 #     under the name the launcher's guide runs; its image goes to
@@ -108,7 +109,7 @@ jobs:
             ${{ matrix.label }}-cargo-
 
       # Tauri needs WebKitGTK + a few X libs on Linux; nothing extra on
-      # mac / windows runners.
+      # mac / windows runners. squashfs-tools rebuilds the AppImage below.
       - name: Install Linux build deps
         if: runner.os == 'Linux'
         run: |
@@ -118,7 +119,8 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             libssl-dev \
-            patchelf
+            patchelf \
+            squashfs-tools
 
       - name: npm install
         run: npm ci
@@ -270,6 +272,23 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build --target ${{ matrix.target }}
 
+      # linuxdeploy copies Ubuntu's libwayland-*.so* into the AppImage, and with
+      # Mesa 25 and later the browser window's WebKitWebProcess then aborts with
+      # "Could not create default EGL display: EGL_BAD_PARAMETER" (#107, #242).
+      # Every desktop with GTK 3 has those libraries itself: they come out, and
+      # the update signature is made again for the file as it is now.
+      - name: Use the system's Wayland libraries in the AppImage
+        if: runner.os == 'Linux'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          app=$(find "src-tauri/target/${{ matrix.target }}/release/bundle/appimage" -name '*.AppImage' -print -quit)
+          [ -n "$app" ] || { echo "::error::no AppImage was built"; exit 1; }
+          bash scripts/appimage-host-wayland.sh "$app"
+          npx tauri signer sign "$app"
+
       - name: Collect bundles
         shell: bash
         run: |
@@ -322,6 +341,15 @@ jobs:
     runs-on: ubuntu-latest
     name: publish release
     steps:
+      # The scripts and the PKGBUILD template; the bundles come from the builds.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            packaging
+          sparse-checkout-cone-mode: true
+
       - name: Resolve tag
         id: tag
         run: |
@@ -394,6 +422,16 @@ jobs:
               print(f"{k}: {v['url']}")
           PY
 
+      # SHA256SUMS over every file of the release. With RELEASE_GPG_PRIVATE_KEY
+      # (an armored secret key; RELEASE_GPG_PASSPHRASE if it has one) set in the
+      # repository's secrets, also SHA256SUMS.asc, an .asc for each Linux
+      # package, and the public key as shardbrowser-release-key.asc (#107).
+      - name: Checksums and signatures
+        env:
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+        run: bash scripts/release-sums.sh dist
+
       - name: Create / update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -408,10 +446,62 @@ jobs:
 
             * **macOS** (Apple Silicon — M1/M2/M3/M4) — download the `.dmg` and drag *ShardBrowser Launcher.app* to Applications.  The app is signed with an Apple Developer ID and notarized, so it opens like any other app.
             * **Windows** — `.msi` installer, or the installer-free **portable** `ShardBrowser-Launcher-portable-win-x64.exe` (just run it — needs the Evergreen WebView2 runtime, preinstalled on Windows 10/11).  SmartScreen will warn: *More info* → *Run anyway* (the build isn't signed with Authenticode).
-            * **Linux** — `.AppImage` (`chmod +x` and run) or `.deb` (`sudo apt install ./...deb`).
+            * **Linux** — `.AppImage` (`chmod +x` and run) or `.deb` (`sudo apt install ./...deb`).  On Arch, `shardbrowser-launcher-bin-aur.tar.gz` holds the `PKGBUILD`: unpack it and run `makepkg -si`.
+
+            Check a download against `SHA256SUMS` with `sha256sum --check --ignore-missing SHA256SUMS`; where `SHA256SUMS.asc` is attached, check the list itself with `gpg --verify SHA256SUMS.asc SHA256SUMS` (the key is `shardbrowser-release-key.asc`, its fingerprint in the README).
 
             On first launch the launcher downloads the patched browser engine, Widevine CDM and a starter library of 220 device profiles from our CDN.  After that it boots straight to the workspace.
           files: dist/*
+
+      # The Arch package (#107): the .deb as it is, on the system's own
+      # WebKitGTK and Wayland. Its PKGBUILD is checked on Arch itself (the
+      # sums, the signature when there is one, and a build of the package)
+      # before it is attached, with its .SRCINFO, for the AUR.
+      - name: Arch package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+        shell: bash
+        run: |
+          ver=${TAG#v}
+          deb="dist/ShardBrowser.Launcher_${ver}_amd64.deb"
+          [ -f "$deb" ] || { echo "::error::no $deb to package"; exit 1; }
+          fpr=""
+          key=()
+          if [ -f dist/shardbrowser-release-key.asc ]; then
+            fpr=$(gpg --batch --with-colons --show-keys dist/shardbrowser-release-key.asc | awk -F: '/^fpr:/ { print $10; exit }')
+            key=("$fpr")
+          fi
+          curl -fsSL -o LICENSE "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$TAG/LICENSE"
+          mkdir -p aur
+          python3 scripts/aur-pkgbuild.py "$ver" "$deb" LICENSE "${key[@]}" > aur/PKGBUILD
+          # What makepkg would download, under the names it gives them.
+          cp "$deb" "aur/shardbrowser-launcher-bin-$ver.deb"
+          cp LICENSE "aur/shardbrowser-launcher-bin-$ver-LICENSE"
+          if [ -n "$fpr" ]; then
+            cp "$deb.asc" "aur/shardbrowser-launcher-bin-$ver.deb.asc"
+            cp dist/shardbrowser-release-key.asc aur/
+          fi
+          docker run --rm -v "$PWD/aur:/pkg" archlinux:base-devel bash -c '
+            set -e
+            useradd -m builder && chown -R builder /pkg && cd /pkg
+            su builder -c "
+              set -e
+              if [ -f shardbrowser-release-key.asc ]; then gpg --batch --import shardbrowser-release-key.asc; fi
+              makepkg --nodeps --force --noconfirm
+              makepkg --printsrcinfo > .SRCINFO
+            "'
+          tar -czf shardbrowser-launcher-bin-aur.tar.gz -C aur PKGBUILD .SRCINFO
+          gh release upload "$TAG" shardbrowser-launcher-bin-aur.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+          # Listed with the rest.
+          gh release download "$TAG" -p SHA256SUMS -D sums --repo "$GITHUB_REPOSITORY"
+          cp shardbrowser-launcher-bin-aur.tar.gz sums/
+          bash scripts/release-sums.sh sums
+          up=(sums/SHA256SUMS)
+          if [ -f sums/SHA256SUMS.asc ]; then up+=(sums/SHA256SUMS.asc); fi
+          gh release upload "$TAG" "${up[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 
   # ---- the team server ----
 
@@ -503,6 +593,11 @@ jobs:
     runs-on: ubuntu-latest
     name: attach the team server
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
       - name: Resolve tag
         id: tag
         shell: bash
@@ -522,6 +617,22 @@ jobs:
           path: dist
           pattern: team-server-bin-*
           merge-multiple: true
+
+      # Added to the release's SHA256SUMS, signed again when there is a key (#107).
+      - name: Checksums and signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+        shell: bash
+        run: |
+          mkdir -p dist
+          shopt -s nullglob
+          files=(dist/*)
+          [ ${#files[@]} -gt 0 ] || exit 0
+          gh release download "$TAG" -p SHA256SUMS -D dist --repo "$GITHUB_REPOSITORY" || true
+          bash scripts/release-sums.sh dist
 
       - name: Attach them and name them in the notes
         shell: bash

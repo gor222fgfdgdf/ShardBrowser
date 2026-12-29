@@ -457,6 +457,35 @@ Windows, and `.AppImage` or `.deb` for Linux.
   same prompt.
 * **Linux:** for `.AppImage`, run `chmod +x ShardBrowser-Launcher.AppImage && ./ShardBrowser-Launcher.AppImage`.
   For `.deb`, run `sudo apt install ./ShardBrowser-Launcher.deb`.
+  The AppImage uses the system's own Wayland libraries, so it starts with
+  Mesa 25 and later.
+* **Arch Linux:** each release carries `shardbrowser-launcher-bin-aur.tar.gz`,
+  the `PKGBUILD` for the launcher's `.deb`. It runs on the system's own
+  WebKitGTK, Mesa and Wayland libraries:
+
+  ```bash
+  tar -xzf shardbrowser-launcher-bin-aur.tar.gz && makepkg -si
+  ```
+
+#### Check a download
+
+Each release lists the SHA-256 of every file in `SHA256SUMS`. Run this in
+the folder you downloaded to:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+When a release also carries `SHA256SUMS.asc`, the list is signed with the
+ShardBrowser release key, `shardbrowser-release-key.asc` on the same
+release, and so are its `.AppImage` and `.deb` (each with an `.asc`):
+
+```bash
+gpg --import shardbrowser-release-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+```
+
+The Arch `PKGBUILD` of a signed release checks the `.deb`'s signature itself.
 
 ### Linux system dependencies
 
