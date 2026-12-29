@@ -156,7 +156,7 @@ test("steps tick from any path: an imported profile, a start from the palette", 
   await page.evaluate(() => { (window as unknown as { __shardxMockClipboard: string }).__shardxMockClipboard = JSON.stringify([{ name: "Imported one" }]); });
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("import");
-  await page.getByRole("option", { name: /^Import profiles/ }).click();
+  await page.getByRole("option", { name: /^Import profiles from clipboard/ }).click();
   await expect(step(page, "Create a profile")).toHaveAttribute("data-done", "");
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("imported");

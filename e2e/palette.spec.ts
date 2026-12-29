@@ -166,7 +166,7 @@ test("Import, New folder and the theme run from the palette", async ({ page }) =
   await page.evaluate(() => {
     (window as unknown as { __shardxMockClipboard: string }).__shardxMockClipboard = JSON.stringify([{ name: "Imported one" }]);
   });
-  await run(page, "import", /^Import profiles/);
+  await run(page, "import", /^Import profiles from clipboard/);
   await expect(row(page, "Imported one")).toHaveCount(1);
   await run(page, "light", /^Use light theme/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

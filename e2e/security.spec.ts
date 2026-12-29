@@ -103,7 +103,7 @@ test("SEC-07: a clipboard import over 5 MB is refused", async ({ page }) => {
   await page.evaluate(() => { (window as unknown as { __shardxMockClipboard: string }).__shardxMockClipboard = "x".repeat(5 * 1024 * 1024 + 1); });
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search commands" }).fill("import");
-  await page.getByRole("option", { name: /^Import profiles/ }).click();
+  await page.getByRole("option", { name: /^Import profiles from clipboard/ }).click();
   await expect(page.locator("[data-toast]").filter({ hasText: "The clipboard holds more than 5 MB" })).toBeVisible();
   expect(await calls(page, "profile_import")).toBe(0);
 });

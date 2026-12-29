@@ -101,6 +101,7 @@ test("Profiles: the … menu holds import and New folder (EMIL-20)", async ({ pa
   await openApp(page);
   await openMore(page);
   await expect(menuItem(page, "Import profiles from clipboard")).toBeVisible();
+  await expect(menuItem(page, "Import profiles from CSV")).toBeVisible();
   await menuItem(page, "New folder").click();
   await expect(page.getByRole("dialog", { name: /New folder/ })).toBeVisible();
 });
