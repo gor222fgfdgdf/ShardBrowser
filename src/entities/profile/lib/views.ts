@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { LANG_OPTIONS, translate } from "../../../shared/i18n";
 import { randomId } from "../../../shared/lib/utils";
-import { emptyFilters, isProxyFilter, proxyIdOf, type ProfileFilters, type ProfileSort } from "./listing";
+import { emptyFilters, isProxyFilter, proxyIdOf, TEXT_SORTS, type ProfileFilters, type ProfileSort } from "./listing";
 import { PROFILE_COLUMNS, readProfileColumns, type ProfileColumns } from "./columns";
 import { defaultSet, sameSet } from "../../../shared/lib/tableColumns";
 import { onSpaceChange, spaceKey } from "../../space";
@@ -86,7 +86,7 @@ export function sameQuery(a: ViewQuery, b: ViewQuery): boolean {
 
 // ---- Reading a saved value ---------------------------------------------------
 
-const SORTS: readonly ProfileSort[] = ["added", "name-asc", "name-desc", "created-desc", "created-asc", "launched-desc", "launched-asc", "runtime-desc", "runtime-asc", "status"];
+const SORTS: readonly ProfileSort[] = ["added", "name-asc", "name-desc", "created-desc", "created-asc", "launched-desc", "launched-asc", "runtime-desc", "runtime-asc", "status", ...TEXT_SORTS];
 const FILTER_VALUES: { [K in keyof ProfileFilters]: (v: unknown) => boolean } = {
   status: (v) => v === "all" || v === "running" || v === "idle",
   country: (v) => typeof v === "string",

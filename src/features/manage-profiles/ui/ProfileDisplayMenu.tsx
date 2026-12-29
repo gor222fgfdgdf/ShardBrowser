@@ -65,6 +65,14 @@ export function ProfileDisplayMenu() {
             { value: "runtime-desc", label: t("profileFilterBar.orderRuntime") },
             { value: "runtime-asc", label: t("profileFilterBar.orderRuntimeAsc") },
             { value: "status", label: t("profileFilterBar.orderStatus") },
+            { value: "folder-asc", label: t("profileFilterBar.orderFolderAsc") },
+            { value: "folder-desc", label: t("profileFilterBar.orderFolderDesc") },
+            { value: "proxy-asc", label: t("profileFilterBar.orderProxyAsc") },
+            { value: "proxy-desc", label: t("profileFilterBar.orderProxyDesc") },
+            { value: "tags-asc", label: t("profileFilterBar.orderTagsAsc") },
+            { value: "tags-desc", label: t("profileFilterBar.orderTagsDesc") },
+            { value: "notes-asc", label: t("profileFilterBar.orderNotesAsc") },
+            { value: "notes-desc", label: t("profileFilterBar.orderNotesDesc") },
           ]}
         />
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">

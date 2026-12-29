@@ -146,6 +146,23 @@ export const PROFILE_SORTS: Partial<Record<ProfileColumnId, { sort: ProfileSort;
     { sort: "runtime-desc", dir: "descending", label: (t) => t("profileFilterBar.orderRuntime") },
     { sort: "runtime-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderRuntimeAsc") },
   ],
+  // #255: a row with none of it stays last either way.
+  folder: [
+    { sort: "folder-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderFolderAsc") },
+    { sort: "folder-desc", dir: "descending", label: (t) => t("profileFilterBar.orderFolderDesc") },
+  ],
+  proxy: [
+    { sort: "proxy-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderProxyAsc") },
+    { sort: "proxy-desc", dir: "descending", label: (t) => t("profileFilterBar.orderProxyDesc") },
+  ],
+  tags: [
+    { sort: "tags-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderTagsAsc") },
+    { sort: "tags-desc", dir: "descending", label: (t) => t("profileFilterBar.orderTagsDesc") },
+  ],
+  notes: [
+    { sort: "notes-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderNotesAsc") },
+    { sort: "notes-desc", dir: "descending", label: (t) => t("profileFilterBar.orderNotesDesc") },
+  ],
 };
 
 /** Cells edited in place from the row (owner feature 2026-09-26). Name is

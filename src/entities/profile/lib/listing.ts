@@ -83,7 +83,27 @@ export type ProfileSort =
   | "launched-asc"
   | "runtime-desc"
   | "runtime-asc"
-  | "status";
+  | "status"
+  // #255: by a column's text, A to Z or Z to A; a row with none stays last.
+  | "folder-asc"
+  | "folder-desc"
+  | "proxy-asc"
+  | "proxy-desc"
+  | "tags-asc"
+  | "tags-desc"
+  | "notes-asc"
+  | "notes-desc";
+
+/** The orders that read a column's text. */
+export const TEXT_SORTS = ["folder-asc", "folder-desc", "proxy-asc", "proxy-desc", "tags-asc", "tags-desc", "notes-asc", "notes-desc"] as const;
+
+/** What the Proxy and Tags orders read beyond the profile: its proxy's
+ *  name as the Proxy cell shows it, and its tags' names. */
+export type SortContext = {
+  proxyLabel: (proxyId: string) => string | undefined;
+  tagNames: (profileId: string) => string[];
+};
+const NO_CONTEXT: SortContext = { proxyLabel: () => undefined, tagNames: () => [] };
 
 const SORT_KEY = "shardx.profiles.sort";
 
@@ -144,6 +164,8 @@ export function sortProfiles(
   /** For the run time orders: added to a running profile's stored total, the
    *  same running session the Run time cell adds (Batch A review, Minor 3). */
   now: number = Date.now(),
+  /** For the Proxy and Tags orders. */
+  ctx: SortContext = NO_CONTEXT,
 ): ProfileMeta[] {
   // Pinning is the operator saying "keep this one where I can see it", and an
   // ordering that scatters pinned rows among two hundred others makes the pin
@@ -153,10 +175,32 @@ export function sortProfiles(
   const rest = list.filter((p) => !p.pinned);
   // Ranked over the whole list, so both groups read the same ranks.
   const rank = sort === "name-asc" || sort === "name-desc" ? nameRanks(list) : null;
-  return [...sortGroup(pinned, sort, running, now, rank), ...sortGroup(rest, sort, running, now, rank)];
+  const text = textKeys(list, sort, ctx);
+  return [...sortGroup(pinned, sort, running, now, rank, text), ...sortGroup(rest, sort, running, now, rank, text)];
 }
 
-function sortGroup(list: ProfileMeta[], sort: ProfileSort, running: Record<string, number>, now: number, rank: Map<string, number> | null): ProfileMeta[] {
+/** Each profile's text for a text order, "" for none; null for any other order. */
+function textKeys(list: readonly ProfileMeta[], sort: ProfileSort, ctx: SortContext): Map<string, string> | null {
+  const of = ((): ((p: ProfileMeta) => string) | null => {
+    switch (sort) {
+      case "folder-asc": case "folder-desc": return (p) => p.folder ?? "";
+      case "proxy-asc": case "proxy-desc": return (p) => (p.proxy_id ? ctx.proxyLabel(p.proxy_id) ?? "" : "");
+      // Its tags as the cell lists them, A to Z: the first decides, then the next.
+      case "tags-asc": case "tags-desc": return (p) => [...ctx.tagNames(p.id)].sort(NAME_COLLATOR.compare).join("\u0000");
+      case "notes-asc": case "notes-desc": return (p) => p.notes ?? "";
+      default: return null;
+    }
+  })();
+  return of ? new Map(list.map((p) => [p.id, of(p).trim()])) : null;
+}
+
+/** Text A to Z (or Z to A), numbers in order; an empty one last either way. */
+function byText(a: string, b: string, desc: boolean) {
+  if (!a || !b) return a ? -1 : b ? 1 : 0;
+  return desc ? NAME_COLLATOR.compare(b, a) : NAME_COLLATOR.compare(a, b);
+}
+
+function sortGroup(list: ProfileMeta[], sort: ProfileSort, running: Record<string, number>, now: number, rank: Map<string, number> | null, text: Map<string, string> | null): ProfileMeta[] {
   // "added" is the order the store returns them in.
   if (sort === "added") return list;
   const out = [...list];
@@ -192,6 +236,12 @@ function sortGroup(list: ProfileMeta[], sort: ProfileSort, running: Record<strin
       out.sort(sort === "runtime-desc" ? (a, b) => total(b) - total(a) : (a, b) => total(a) - total(b));
       break;
     }
+    case "folder-asc": case "proxy-asc": case "tags-asc": case "notes-asc":
+      out.sort((a, b) => byText(text!.get(a.id)!, text!.get(b.id)!, false));
+      break;
+    case "folder-desc": case "proxy-desc": case "tags-desc": case "notes-desc":
+      out.sort((a, b) => byText(text!.get(a.id)!, text!.get(b.id)!, true));
+      break;
     case "status":
       // Running (and starting) first, then most recently run, never-run last.
       out.sort((a, b) => {
@@ -332,5 +382,10 @@ export function applyProfileFilters(
 ): ProfileMeta[] {
   // Sorted here rather than in the table, so the rows on screen and the rows a
   // shift-click range covers stay the same list.
-  return sortProfiles(profiles.filter(makeProfileFilter(proxies, search, folder, filters, running, tagsOf, now, undefined, profiles)), sort, running, now);
+  const byId = new Map(proxies.map((x) => [x.id, x]));
+  const ctx: SortContext = {
+    proxyLabel: (id) => { const x = byId.get(id); return x ? x.name || `${x.host}:${x.port}` : undefined; },
+    tagNames: (id) => tagsOf(id).map((x) => x.name),
+  };
+  return sortProfiles(profiles.filter(makeProfileFilter(proxies, search, folder, filters, running, tagsOf, now, undefined, profiles)), sort, running, now, ctx);
 }

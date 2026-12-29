@@ -9,6 +9,8 @@ import { CountryFlag } from "../../../shared/ui/CountryFlag";
 import { TagChip } from "../../../shared/ui/TagChip";
 import { translate, useLang } from "../../../shared/i18n";
 import type { FilterChip, FilterField } from "../../../shared/ui/filters";
+import type { MenuItem } from "@proxyshard/shardx-ui-kit";
+import type { ProfileColumnId } from "../../../entities/profile";
 
 const LAST_RUN = ["day", "week", "month", "stale", "never"] as const;
 
@@ -128,6 +130,56 @@ export function useProfileFilterFields(enabled: boolean): FilterField[] {
     ];
     return fields;
   }, [enabled, t, lang, profiles, proxies, running, search, folder, filters, setFilters, tags, byProfile, countries, own]);
+}
+
+/// A column menu's filter (#255): the Filters menu's field for that column,
+/// as radio items, "All" first. Status, Proxy (its Connection field), Tags
+/// and Last run have one; the rest none. Nothing is counted: the items are
+/// read once, as the menu opens. A field the open View sets is shown, not changed.
+export function useColumnFilterItems(): (column: ProfileColumnId) => MenuItem[] {
+  const t = useLangT();
+  const filters = useProfileUi((s) => s.filters);
+  const setFilters = useProfileUi((s) => s.setFilters);
+  const tags = useTags((s) => s.tags);
+  const proxies = useProfile((s) => s.proxies);
+  const own = useViewFilters();
+  return useMemo(() => {
+    const w = words(t);
+    const radios = <K extends keyof ProfileFilters>(key: K, all: ProfileFilters[K], values: { value: ProfileFilters[K]; label: string; content?: React.ReactNode }[]): MenuItem[] => {
+      const locked = own !== null && own[key] !== all;
+      const hint = locked ? t("filters.lockedHint") : undefined;
+      return [
+        { type: "radio", label: t("tableColumns.filterAll"), checked: filters[key] === all, disabled: locked, hint, onSelect: () => setFilters({ [key]: all } as Partial<ProfileFilters>) },
+        ...values.map((v): MenuItem => ({
+          type: "radio", label: v.label, content: v.content, checked: filters[key] === v.value, disabled: locked, hint,
+          onSelect: () => setFilters({ [key]: v.value } as Partial<ProfileFilters>),
+        })),
+      ];
+    };
+    return (column) => {
+      switch (column) {
+        case "status":
+          return radios("status", "all", (["running", "idle"] as const).map((v) => ({ value: v, label: w.status[v] })));
+        case "proxy": {
+          // One proxy is the Filters menu's or a card's: shown here while it applies.
+          const on = proxyIdOf(filters.proxy);
+          const one = on ? proxies.find((x) => x.id === on) : undefined;
+          return radios("proxy", "all", [
+            ...(["bound", "direct", "shared"] as const).map((v) => ({ value: v as ProfileFilters["proxy"], label: w.proxy[v] })),
+            ...(one ? [{ value: onProxy(one.id), label: proxyName(one) }] : []),
+          ]);
+        }
+        case "tags":
+          return tags.length === 0 ? [] : radios("tag", "", tags.map((x) => ({ value: x.id, label: x.name, content: <TagChip tag={x} /> })));
+        case "lastRun": {
+          const values = filters.lastRun === "unused" ? [...LAST_RUN, "unused" as const] : LAST_RUN;
+          return radios("lastRun", "any", values.map((v) => ({ value: v, label: w.lastRun[v] })));
+        }
+        default:
+          return [];
+      }
+    };
+  }, [t, filters, setFilters, tags, proxies, own]);
 }
 
 /// The filters a person added as chips: "Status: Running", "Tag: warm-up".

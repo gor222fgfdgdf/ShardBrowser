@@ -189,19 +189,88 @@ test("a click on a title takes its column's orders in turn, then the list's own 
   await click("Last run");
   await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
   expect(await order()).toBe("Least recently run");
-  // A column with no order of its own sorts nothing.
+  // Folder sorts by its name too, and the mark moves to it.
   await click("Folder");
-  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
+  await expect(title(page, "Folder")).toHaveAttribute("aria-sort", "ascending");
+  await expect(title(page, "Last run")).not.toHaveAttribute("aria-sort", /./);
+  expect(await order()).toBe("Folder, A to Z");
   // Dragging a title moves it and keeps the order; so does a click on its edge.
-  const from = (await title(page, "Last run").boundingBox())!;
+  const from = (await title(page, "Folder").boundingBox())!;
   const to = (await title(page, "Status").boundingBox())!;
   await page.mouse.move(from.x + 8, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x + 4, to.y + to.height / 2, { steps: 8 });
   await page.mouse.up();
-  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
-  await title(page, "Last run").getByRole("separator").click();
-  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
+  await expect(title(page, "Folder")).toHaveAttribute("aria-sort", "ascending");
+  await title(page, "Folder").getByRole("separator").click();
+  await expect(title(page, "Folder")).toHaveAttribute("aria-sort", "ascending");
+});
+
+// #255: Folder, Proxy, Tags and Notes sort by their text, A to Z or Z to A;
+// a row with none of it stays last either way, and pinned rows stay on top.
+test("Folder, Proxy, Tags and Notes sort by what their cells say, empty ones last", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openApp(page);
+  const PINNED = ["Amazon US seller", "FB Ads acc-01"];
+  const rest = async () => (await names(page)).map((n) => n.trim()).filter((n) => !PINNED.includes(n));
+  const pick = async (column: string, item: string) => {
+    await rightClick(page, column);
+    await page.getByRole("menu", { name: `${column} column` }).getByRole("menuitemradio", { name: item }).click();
+  };
+  if (await title(page, "Notes").count() === 0) {
+    await header(page).getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Notes" }).click();
+    await page.keyboard.press("Escape");
+  }
+  await pick("Folder", "Folder, A to Z");
+  await expect.poll(rest).toEqual(["FB Ads acc-02", "TikTok creator", "eBay DE buyer", "Etsy craft shop", "Scraper pricing", "Sandbox"]);
+  expect((await names(page)).slice(0, 2).map((n) => n.trim())).toEqual(["FB Ads acc-01", "Amazon US seller"]);
+  await pick("Folder", "Folder, Z to A");
+  await expect.poll(rest).toEqual(["eBay DE buyer", "Etsy craft shop", "FB Ads acc-02", "TikTok creator", "Scraper pricing", "Sandbox"]);
+  // By the proxy's name, as its cell shows it; Sandbox has none.
+  await pick("Proxy", "Proxy, A to Z");
+  await expect(title(page, "Proxy")).toHaveAttribute("aria-sort", "ascending");
+  await expect.poll(rest).toEqual(["Etsy craft shop", "Scraper pricing", "FB Ads acc-02", "eBay DE buyer", "TikTok creator", "Sandbox"]);
+  await pick("Proxy", "Proxy, Z to A");
+  await expect.poll(rest).toEqual(["TikTok creator", "eBay DE buyer", "FB Ads acc-02", "Etsy craft shop", "Scraper pricing", "Sandbox"]);
+  // By its tags' names: the one tagged profile first either way, the rest as added.
+  await pick("Tags", "Tags, Z to A");
+  await expect.poll(rest).toEqual(["Etsy craft shop", "eBay DE buyer", "FB Ads acc-02", "TikTok creator", "Scraper pricing", "Sandbox"]);
+  await pick("Notes", "Notes, A to Z");
+  await expect.poll(rest).toEqual(["TikTok creator", "Etsy craft shop", "Scraper pricing", "Sandbox", "eBay DE buyer", "FB Ads acc-02"]);
+  // Kept as the list's order, as every other one is.
+  await reloadApp(page);
+  await expect(title(page, "Notes")).toHaveAttribute("aria-sort", "ascending");
+});
+
+// #255: Status, Proxy, Tags and Last run filter from their own menus; the
+// Filters menu and its chips show the same filter.
+test("a column's menu filters the list by it, All taking the filter off", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openApp(page);
+  const filter = async (column: string, item: string) => {
+    await rightClick(page, column);
+    const menu = page.getByRole("menu", { name: `${column} column` });
+    await expect(menu.getByText("Filter", { exact: true })).toBeVisible();
+    await menu.getByRole("menuitemradio", { name: item }).click();
+  };
+  await filter("Proxy", "No proxy");
+  await expect.poll(async () => (await names(page)).map((n) => n.trim())).toEqual(["Sandbox"]);
+  await expect(page.getByRole("button", { name: "Remove filter Connection: No proxy" })).toBeVisible();
+  await rightClick(page, "Proxy");
+  await expect(page.getByRole("menu", { name: "Proxy column" }).getByRole("menuitemradio", { name: "No proxy" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menu", { name: "Proxy column" }).getByRole("menuitemradio", { name: "All" }).click();
+  await expect(page.getByRole("button", { name: /^Remove filter Connection/ })).toHaveCount(0);
+  await filter("Tags", "Warm-up");
+  await expect.poll(async () => (await names(page)).map((n) => n.trim())).toEqual(["Etsy craft shop"]);
+  await filter("Tags", "All");
+  await filter("Status", "Running");
+  await expect.poll(async () => (await names(page)).map((n) => n.trim())).toContain("Amazon US seller");
+  expect((await names(page)).map((n) => n.trim())).not.toContain("Sandbox");
+  // A column without a filter of its own has no Filter group.
+  await rightClick(page, "Notes");
+  await expect(page.getByRole("menu", { name: "Notes column" })).toBeVisible();
+  await expect(page.getByRole("menu", { name: "Notes column" }).getByText("Filter", { exact: true })).toHaveCount(0);
 });
 
 test("keys pressed on a header control never act on a row (Review Focus 4)", async ({ page }) => {

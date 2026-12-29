@@ -60,7 +60,8 @@ const sameInputs = (a: VisibleInputs, b: VisibleInputs) => KEYS.every((k) => a[k
 
 // The order depends on the list and the sort, and for the Status and Run time
 // orders on the running state (and the minute): a keystroke never sorts.
-let sorted: { profiles: ProfileMeta[]; sort: ProfileSort; running: Record<string, number> | null; clock: number; out: ProfileMeta[] } | null = null;
+// The Proxy order reads the proxies, the Tags order the tags (#255).
+let sorted: { profiles: ProfileMeta[]; sort: ProfileSort; running: Record<string, number> | null; clock: number; reads: readonly unknown[]; out: ProfileMeta[] } | null = null;
 // Each profile's search text, per list and tags.
 let texts: { profiles: ProfileMeta[]; tags: VisibleInputs["tags"]; byProfile: VisibleInputs["byProfile"]; proxies: ProxyEntry[]; proxyIps: VisibleInputs["proxyIps"]; out: Map<string, string> } | null = null;
 // The last two answers used, newest first: the table renders from the
@@ -79,10 +80,17 @@ export function computeVisible(inputs: VisibleInputs): Visible {
   const { profiles, sort, tags, byProfile, now } = inputs;
   const running = sort === "status" || byRunTime(sort) ? inputs.running : null;
   const clock = byRunTime(sort) ? Math.floor(now / 60_000) : 0;
-  if (!sorted || sorted.profiles !== profiles || sorted.sort !== sort || sorted.running !== running || sorted.clock !== clock) {
-    sorted = { profiles, sort, running, clock, out: sortProfiles(profiles, sort, running ?? NO_RUNNING, now) };
-  }
   const tagsOfId = (id: string) => tagsOf(id, { tags, byProfile });
+  const reads: readonly unknown[] = sort === "proxy-asc" || sort === "proxy-desc" ? [inputs.proxies] : sort === "tags-asc" || sort === "tags-desc" ? [tags, byProfile] : [];
+  if (!sorted || sorted.profiles !== profiles || sorted.sort !== sort || sorted.running !== running || sorted.clock !== clock
+    || sorted.reads.length !== reads.length || sorted.reads.some((r, i) => r !== reads[i])) {
+    const byId = new Map(inputs.proxies.map((x) => [x.id, x]));
+    const ctx = {
+      proxyLabel: (id: string) => { const x = byId.get(id); return x ? x.name || `${x.host}:${x.port}` : undefined; },
+      tagNames: (id: string) => tagsOfId(id).map((x) => x.name),
+    };
+    sorted = { profiles, sort, running, clock, reads, out: sortProfiles(profiles, sort, running ?? NO_RUNNING, now, ctx) };
+  }
   let text: Map<string, string> | undefined;
   if (inputs.search.trim()) {
     if (!texts || texts.profiles !== profiles || texts.tags !== tags || texts.byProfile !== byProfile || texts.proxies !== inputs.proxies || texts.proxyIps !== inputs.proxyIps) {

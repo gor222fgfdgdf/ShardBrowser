@@ -16,7 +16,7 @@ import { useScrollMemory, useScrollReset } from "../../shared/model/scrollMemory
 import { rowActionsCoverPx } from "../../shared/ui/RowHoverActions";
 import { ProfileRow } from "./ProfileRow";
 import { TagPicker } from "../../features/manage-tags";
-import { FolderPicker, RunButtonProbe } from "../../features/manage-profiles";
+import { FolderPicker, RunButtonProbe, useColumnFilterItems } from "../../features/manage-profiles";
 import { useProfileListKeys } from "./useProfileListKeys";
 import { focusCellButton, focusProfileRow } from "../../shared/lib/focusRow";
 import { useMinuteClock } from "../../shared/lib/useNow";
@@ -115,6 +115,8 @@ export function ProfileTable({ loading }: { loading: boolean }) {
     onWidths: (w) => useProfileUi.getState().setAutoWidths(w),
   });
   const setSort = useProfileUi((s) => s.setSort);
+  // #255: Status, Proxy, Tags and Last run filter from their own menus too.
+  const columnFilters = useColumnFilterItems();
   // A column's own orders (Display's, by column) and its sort mark.
   const columnSort: ColumnSort<ProfileColumnId> = {
     of: (id) => PROFILE_SORTS[id]?.find((o) => o.sort === sort)?.dir,
@@ -316,6 +318,7 @@ export function ProfileTable({ loading }: { loading: boolean }) {
             actionsLabel={t("profileTable.colActions")}
             excludedNote={(id) => (id === "tags" ? t("tableColumns.noTags") : t("tableColumns.inFolder"))}
             sort={columnSort}
+            filters={columnFilters}
           />
         )}
 

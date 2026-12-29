@@ -46,7 +46,7 @@ type Opened<Id extends string> = {
 /// so it keeps the list's keys, like a row checkbox (C6). A list wider than
 /// its card scrolls sideways under this row as its rows do: the select-all
 /// box, Name and the columns button stay pinned (`list-pin-*` in app.css).
-export function ListHeader<Id extends string>({ api, layout, listRef, wrapRef, lead, actionsLabel, excludedNote, sort, height = LIST_HEADER_HEIGHT }: {
+export function ListHeader<Id extends string>({ api, layout, listRef, wrapRef, lead, actionsLabel, excludedNote, sort, filters, height = LIST_HEADER_HEIGHT }: {
   api: ColumnsApi<Id>;
   layout: TableLayout<Id>;
   /** The list's scroll box: a live resize sets its column variables. */
@@ -60,6 +60,10 @@ export function ListHeader<Id extends string>({ api, layout, listRef, wrapRef, l
   /** Why a chosen column the list leaves out here is not shown (Folder inside a Folder). */
   excludedNote?: string | ((id: Id) => string | undefined);
   sort?: ColumnSort<Id>;
+  /** A column's filter, in its menu after its orders (#255): radio items,
+   *  "All" first. None for a column the list does not filter by. Read when
+   *  the menu opens; picking one closes it. */
+  filters?: (id: Id) => MenuItem[];
   /** Px. A list whose header was shorter before Phase B keeps that (the
    *  Trash's 27, owner: nothing grows); the 24 px Columns button fits. */
   height?: number;
@@ -191,6 +195,8 @@ export function ListHeader<Id extends string>({ api, layout, listRef, wrapRef, l
       }
       const orders = sort?.items(column) ?? [];
       if (orders.length > 0) out.push(...(out.length > 0 ? [{ type: "separator" } as const] : []), ...orders);
+      const shows = filters?.(column) ?? [];
+      if (shows.length > 0) out.push(...(out.length > 0 ? [{ type: "separator" } as const] : []), { type: "label", label: t("tableColumns.filter") }, ...shows);
       if (out.length > 0) out.push({ type: "separator" });
     }
     out.push({ type: "label", label: t("tableColumns.columns") });
