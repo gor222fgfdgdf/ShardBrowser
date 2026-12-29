@@ -616,10 +616,36 @@ async fn launch_using_inner(
                     may_spawn(profile_id)?;
                 }
             }
+            // Kept on this computer: a team session's key is seen to as it arrives (pack.rs).
+            if matches!(input.exit, ExitHook::Local | ExitHook::Sealed(_)) {
+                settle_key(profile_id, &input.udd).await;
+            }
             (bin, input)
         }
     };
     start_browser(&bin, input, opts).await
+}
+
+/// Said when a profile's key opens for no account here (useLauncherWarning reads it).
+const KEY_LOST: &str = "This profile's saved passwords and cookies were sealed by another Windows account, which this one cannot open, \
+                        so the browser starts them over: start each profile under the same Windows account.";
+
+/// Windows: the key its passwords and cookies are sealed with, one that opens
+/// for this account, so Chromium does not make a new one over it (#282).
+async fn settle_key(profile_id: &str, udd: &Path) {
+    let at = udd.to_path_buf();
+    match tokio::task::spawn_blocking(move || crate::space::keys::settle(&at)).await {
+        Ok(Ok(crate::space::keys::Settled::PutBack)) => {
+            eprintln!("[launcher] {profile_id}: its browser key was sealed by another Windows account; this account's own put back");
+        }
+        Ok(Ok(crate::space::keys::Settled::Lost)) => {
+            eprintln!("[launcher] {profile_id}: its browser key does not open for this Windows account, and none kept before does");
+            crate::notify_warning(KEY_LOST);
+        }
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => eprintln!("[launcher] {profile_id}: its browser key not checked: {e:#}"),
+        Err(e) => eprintln!("[launcher] {profile_id}: checking its browser key stopped: {e}"),
+    }
 }
 
 /// A team profile: its session downloaded under a lease into a folder of its

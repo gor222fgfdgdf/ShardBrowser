@@ -26,6 +26,8 @@ function setDifferently(kind: string): string {
 const KNOWN: ReadonlyArray<readonly [RegExp, Say | null]> = [
   [/would not let the launcher send UDP/i, () => warn(t("launcherWarning.udpTitle"), t("launcherWarning.udpDetail"))],
   [/could not read the proxy'?s location/i, () => warn(t("launcherWarning.geoTitle"), t("launcherWarning.geoDetail"))],
+  // Windows: a profile's key sealed by another account (launch.rs KEY_LOST, #282).
+  [/sealed by another Windows account/i, () => warn(t("launcherWarning.keyLostTitle"), t("launcherWarning.keyLostDetail"))],
   // A team profile's session as it closed (open.rs); the reason it gives is explained.
   [warningRe(TEAM_WARNINGS.stale), (m) => warn(t("launcherWarning.staleTitle", { name: m[1] }), t("launcherWarning.staleDetail"))],
   // Kept here for the next start: before notSaved, whose words it shares.

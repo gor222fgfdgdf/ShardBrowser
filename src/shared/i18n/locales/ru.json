@@ -1029,6 +1029,8 @@
   "launcherWarning.extensionsMissingTitle": "«{name}» запущен без {n} {n|расширения|расширений|расширений}",
   "launcherWarning.geoDetail": "Проверьте прокси ещё раз или задайте часовой пояс профиля вручную.",
   "launcherWarning.geoTitle": "Запущен в UTC: местоположение прокси неизвестно",
+  "launcherWarning.keyLostDetail": "Их зашифровала другая учётная запись Windows, а эта не может их открыть, поэтому браузер начинает их заново. Запускайте каждый профиль под одной и той же учётной записью Windows.",
+  "launcherWarning.keyLostTitle": "Не удалось открыть сохранённые пароли и cookie",
   "launcherWarning.localInviteDetail": "Оно начинается с {host}. Вступайте в команду по сетевому адресу сервера или запустите сервер с SHARDBROWSER_TEAM_PUBLIC_URL.",
   "launcherWarning.localInviteTitle": "Это приглашение работает только на этом компьютере",
   "launcherWarning.lostLeaseDetail": "Пока этот компьютер не мог связаться с сервером, команда отдала профиль другому устройству, поэтому изменения, сделанные здесь, не сохранены.",

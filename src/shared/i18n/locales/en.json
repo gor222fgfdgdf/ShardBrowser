@@ -1029,6 +1029,8 @@
   "launcherWarning.extensionsMissingTitle": "“{name}” started without {n} of its extensions",
   "launcherWarning.geoDetail": "Test the proxy again, or set the profile’s time zone yourself.",
   "launcherWarning.geoTitle": "Started on UTC: the proxy’s location is unknown",
+  "launcherWarning.keyLostDetail": "Another Windows account sealed them, and this one can’t open them, so the browser starts them over. Start each profile under the same Windows account.",
+  "launcherWarning.keyLostTitle": "Saved passwords and cookies couldn’t be opened",
   "launcherWarning.localInviteDetail": "It starts with {host}. Join the team by the server’s network address, or start the server with SHARDBROWSER_TEAM_PUBLIC_URL.",
   "launcherWarning.localInviteTitle": "This invite works only on this computer",
   "launcherWarning.lostLeaseDetail": "The team gave it to another device while this computer couldn’t reach the server, so the changes made here weren’t kept.",

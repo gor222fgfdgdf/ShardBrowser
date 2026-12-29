@@ -493,6 +493,16 @@ library (~780 KB) from our CDN, places everything under
 
 and you're ready to bind a proxy and launch your first profile.
 
+On Windows, the browser seals each profile's saved passwords and cookies
+with a key only the Windows account that started it can open. Start each
+profile under the same account, not under another account, a service or a
+scheduled task running as someone else: an account that can't open the key
+makes a new one, and what was saved before reads as nothing. The launcher
+keeps the keys a profile had beside its browser data
+(`ShardBrowser keys.json`, sealed as they were) and puts back the one the
+current account can open before each start, so switching accounts no longer
+wipes a profile; when no kept key opens, it says so.
+
 ---
 
 ## Usage

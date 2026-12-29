@@ -1029,6 +1029,8 @@
   "launcherWarning.extensionsMissingTitle": "“{name}”启动时缺少 {n} 个扩展",
   "launcherWarning.geoDetail": "请重新测试代理，或手动设置配置的时区。",
   "launcherWarning.geoTitle": "已按 UTC 启动：代理位置未知",
+  "launcherWarning.keyLostDetail": "它们由另一个 Windows 账户加密，当前账户无法打开，因此浏览器会重新开始保存。请始终在同一个 Windows 账户下启动每个配置。",
+  "launcherWarning.keyLostTitle": "无法打开已保存的密码和 Cookie",
   "launcherWarning.localInviteDetail": "它以 {host} 开头。请通过服务器的网络地址加入团队，或使用 SHARDBROWSER_TEAM_PUBLIC_URL 启动服务器。",
   "launcherWarning.localInviteTitle": "此邀请只能在这台电脑上使用",
   "launcherWarning.lostLeaseDetail": "这台电脑无法连接服务器期间，团队把它交给了另一台设备，因此这里所做的更改未保留。",

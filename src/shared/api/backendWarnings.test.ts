@@ -76,3 +76,8 @@ test("the app says every warning in its own words", () => {
   const app = read("src/shared/hooks/useLauncherWarning.ts");
   for (const key of Object.keys(TEAM_WARNINGS)) assert.ok(app.includes(`warningRe(TEAM_WARNINGS.${key})`), `${key} is shown raw`);
 });
+
+test("the Windows key warning is the backend's own words (#282)", () => {
+  // useLauncherWarning knows it by these words.
+  assert.match(rust("launch.rs"), /"This profile's saved passwords and cookies were sealed by another Windows account, /);
+});

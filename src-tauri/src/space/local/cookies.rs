@@ -270,6 +270,16 @@ mod win {
         Ok(out)
     }
 
+    /// Whether a key as `Local State` keeps it (base64 of "DPAPI" and the
+    /// sealed key) opens for this account on this computer.
+    pub fn key_opens(encrypted_key: &str) -> bool {
+        let Ok(blob) = STANDARD.decode(encrypted_key) else { return false };
+        if blob.len() <= DPAPI_TAG.len() || &blob[..DPAPI_TAG.len()] != DPAPI_TAG {
+            return false;
+        }
+        unsafe { dpapi(&blob[DPAPI_TAG.len()..], false) }.is_ok_and(|k| k.len() == 32)
+    }
+
     /// Read os_crypt key, or mint+persist one for never-launched profiles.
     pub fn os_crypt_key(udd: &Path) -> Result<Vec<u8>> {
         let ls_path = udd.join("Local State");
@@ -541,6 +551,18 @@ pub(in crate::space) fn reseal_logins(udd: &Path, logins: &[SavedLogin]) -> Resu
         tx.commit()?;
     }
     Ok(n)
+}
+
+/// Whether a key as `Local State` keeps it opens here. Only Windows seals it
+/// to an account; elsewhere every key opens.
+pub(in crate::space) fn key_opens(encrypted_key: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    return win::key_opens(encrypted_key);
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = encrypted_key;
+        true
+    }
 }
 
 /// Drop the key `Local State` keeps for this data: another machine's is no use here.

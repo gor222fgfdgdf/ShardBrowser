@@ -10,6 +10,7 @@ pub mod client;
 pub mod doors;
 pub mod error;
 mod items;
+pub mod keys;
 pub mod live;
 mod local;
 pub mod open;
