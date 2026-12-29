@@ -544,7 +544,11 @@ export const handlers: Record<string, Handler> = {
     return ctx.state.api;
   },
   mcp_download: ({ dir }) => `${dir}/shardx-mcp`,
-  data_root_get: () => ({ path: DATA_ROOT, custom: false, migrating: false }),
+  // `window.__shardxMockPortable = "<folder>"`: a portable launcher (#168).
+  data_root_get: () => {
+    const portable = (window as { __shardxMockPortable?: string }).__shardxMockPortable ?? null;
+    return { path: portable ? `${portable}/config` : DATA_ROOT, custom: false, migrating: false, portable };
+  },
   // Settings > Storage > Delete all data (reset.rs). The plan counts what
   // would move; its id changes with any count, as the backend's digest does.
   // The reset moves everything aside (here: empties the state and remembers

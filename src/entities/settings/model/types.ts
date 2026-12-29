@@ -45,6 +45,8 @@ export type DataRootInfo = {
   /** False while the data still sits in the config dir. */
   custom: boolean;
   migrating: boolean;
+  /** The portable folder beside the launcher, when it runs portable (#168): the data stays in it. */
+  portable?: string | null;
 };
 
 /** Progress of a data-root move, as `data-migration` events carry it. */

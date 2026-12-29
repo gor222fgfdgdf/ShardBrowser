@@ -270,6 +270,11 @@ mod win {
         Ok(out)
     }
 
+    /// Whether the key `Local State` keeps unwraps here: none at all counts as ours.
+    pub fn key_is_ours(udd: &Path) -> bool {
+        read_key(&udd.join("Local State")).is_ok()
+    }
+
     /// Read os_crypt key, or mint+persist one for never-launched profiles.
     pub fn os_crypt_key(udd: &Path) -> Result<Vec<u8>> {
         let ls_path = udd.join("Local State");
@@ -542,6 +547,27 @@ pub(in crate::space) fn reseal_logins(udd: &Path, logins: &[SavedLogin]) -> Resu
     }
     Ok(n)
 }
+
+/// Whether the key `Local State` keeps for this data is this machine's. On
+/// Windows it is sealed to the account and computer that made it, and another
+/// one's does not open here; elsewhere the key is fixed, so it always is.
+pub(in crate::space) fn key_is_ours(udd: &Path) -> bool {
+    #[cfg(target_os = "windows")]
+    return win::key_is_ours(udd);
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = udd;
+        true
+    }
+}
+
+/// The raw cookie stores, sealed with this data's key: of no use once the key is not.
+pub(in crate::space) const RAW_COOKIES: &[&str] = &[
+    "Default/Cookies",
+    "Default/Cookies-journal",
+    "Default/Network/Cookies",
+    "Default/Network/Cookies-journal",
+];
 
 /// Drop the key `Local State` keeps for this data: another machine's is no use here.
 pub(in crate::space) fn forget_key(udd: &Path) -> Result<()> {

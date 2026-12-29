@@ -381,6 +381,7 @@
   "dataRootCard.phaseScan": "正在查看需要移动哪些内容…",
   "dataRootCard.phaseVerify": "正在校验每个文件是否都已到达…",
   "dataRootCard.pickFolderTitle": "配置存放在哪里？",
+  "dataRootCard.portable": "这是便携版：设置、配置和浏览器都保存在“{dir}”中。将该文件夹与启动器一起移动或复制，即可带走全部内容。",
   "dataRootCard.reveal": "打开文件夹",
   "deleteAllData.backupTitle": "旧数据备份",
   "deleteAllData.button": "删除所有数据",

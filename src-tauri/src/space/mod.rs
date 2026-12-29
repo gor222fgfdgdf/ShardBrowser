@@ -6,6 +6,7 @@
 
 pub mod admin;
 pub mod cache;
+pub mod carry;
 pub mod client;
 pub mod doors;
 pub mod error;

@@ -381,6 +381,7 @@
   "dataRootCard.phaseScan": "Looking at what there is to move…",
   "dataRootCard.phaseVerify": "Checking every file arrived…",
   "dataRootCard.pickFolderTitle": "Where should profiles live?",
+  "dataRootCard.portable": "This launcher is portable: settings, profiles and the browser are kept in “{dir}”. Move or copy that folder with the launcher to take everything along.",
   "dataRootCard.reveal": "Open folder",
   "deleteAllData.backupTitle": "Backup of your old data",
   "deleteAllData.button": "Delete all data",

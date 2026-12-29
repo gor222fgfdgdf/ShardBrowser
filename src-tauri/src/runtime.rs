@@ -80,6 +80,9 @@ pub fn runtime_dir() -> Result<PathBuf> {
     #[cfg(test)]
     return Ok(crate::store::test_config_or_panic("runtime dir").join("runtime"));
     #[allow(unreachable_code)]
+    if let Some(p) = crate::portable::sub("runtime") {
+        return Ok(p);
+    }
     Ok(dirs::data_dir()
         .context("platform data dir not available")?
         .join("shardx-launcher")

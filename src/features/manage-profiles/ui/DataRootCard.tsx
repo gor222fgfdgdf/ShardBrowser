@@ -72,9 +72,11 @@ export function DataRootCard() {
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-help text-text-sub-600">{t("dataRootCard.intro")}</p>
+      {/* #168: a portable launcher keeps everything in its own folder, and it moves with it. */}
+      {info?.portable && <p data-portable className="m-0 text-help text-text-sub-600">{t("dataRootCard.portable", { dir: info.portable })}</p>}
       <div className="flex flex-col gap-1.5">
         <span className="text-secondary font-medium text-text-sub-600">
-          {info && !info.custom ? t.rich("dataRootCard.currentLocationDefault", { muted: (s) => <span className="text-text-soft-400">{s}</span> }) : t("dataRootCard.currentLocation")}
+          {info && !info.custom && !info.portable ? t.rich("dataRootCard.currentLocationDefault", { muted: (s) => <span className="text-text-soft-400">{s}</span> }) : t("dataRootCard.currentLocation")}
         </span>
         <div className="flex items-center gap-2">
           {/* Cut in the middle, so the folder at its end stays (TYPE-07); whole on hover and to screen readers.
@@ -94,13 +96,15 @@ export function DataRootCard() {
           >
             {t("dataRootCard.reveal")}
           </Button>
-          <Button
-            variant="primary" mode="stroke" size="xsmall" disabled={running}
-            leftIcon={<FolderIcon className="size-3.5" />}
-            onClick={move}
-          >
-            {t("dataRootCard.change")}
-          </Button>
+          {!info?.portable && (
+            <Button
+              variant="primary" mode="stroke" size="xsmall" disabled={running}
+              leftIcon={<FolderIcon className="size-3.5" />}
+              onClick={move}
+            >
+              {t("dataRootCard.change")}
+            </Button>
+          )}
         </div>
       </div>
 

@@ -2,6 +2,7 @@
 
 mod profile_icon;
 mod platform_version;
+mod portable;
 mod chrome_languages;
 mod api;
 mod fingerprints;
@@ -1414,22 +1415,29 @@ struct DataRootInfo {
     /// False while the data still lives in the config dir.
     custom: bool,
     migrating: bool,
+    /// The portable folder, when the launcher runs portable (#168): the data stays in it.
+    portable: Option<String>,
 }
 
 #[tauri::command]
 fn data_root_get() -> Result<DataRootInfo, String> {
     let s = settings::load().map_err(|e| e.to_string())?;
     let path = store::data_root().map_err(|e| e.to_string())?;
+    let portable = portable::root().map(|p| p.display().to_string());
     Ok(DataRootInfo {
         path: path.display().to_string(),
-        custom: s.data_root.is_some(),
+        custom: s.data_root.is_some() && portable.is_none(),
         migrating: migrate::in_progress(),
+        portable,
     })
 }
 
 /// Progress goes out as `data-migration` events; nothing launches until done.
 #[tauri::command]
 async fn data_root_migrate(app: tauri::AppHandle, path: String) -> Result<u64, String> {
+    if portable::root().is_some() {
+        return Err(format!("this launcher is portable: its data stays in its {} folder", portable::FOLDER));
+    }
     if !process::Tracker::shared().running().is_empty() {
         return Err("close every running profile first".into());
     }
@@ -2943,6 +2951,8 @@ pub fn reap_if_asked() -> Option<i32> {
 }
 
 pub fn run() {
+    // Before any window: a portable launcher keeps the window's storage beside it too (#168).
+    portable::prepare_process();
     with_app_menu(tauri::Builder::default())
         // Must be the first plugin: a second launch focuses the running window.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -3248,10 +3258,15 @@ pub fn run() {
             let reset_pending = reset::check_pending();
 
             // Point the heavy directories wherever the operator moved them,
-            // before anything reads a profile.
+            // before anything reads a profile. A portable launcher keeps them
+            // in its folder: a path saved on another computer means nothing here.
             if let Ok(s) = settings::load() {
                 if let Some(root) = s.data_root.as_deref().filter(|r| !r.is_empty()) {
-                    store::set_data_root(Some(std::path::PathBuf::from(root)));
+                    if portable::root().is_some() {
+                        eprintln!("[launcher] portable: the data folder set before ({root}) is not used");
+                    } else {
+                        store::set_data_root(Some(std::path::PathBuf::from(root)));
+                    }
                 }
             }
 

@@ -2,7 +2,8 @@
 // under data_root() — profiles/, user-data/, extensions/, trash/.
 //
 // data_root() is movable to another disk from Settings; the config files stay
-// put, since that is where the new location is recorded.
+// put, since that is where the new location is recorded. In portable mode
+// (portable.rs) all of it is under the portable folder, and stays there.
 
 #[cfg(not(test))]
 use anyhow::Context;
@@ -14,7 +15,10 @@ pub fn config_root() -> Result<PathBuf> {
     #[cfg(test)]
     let root = test_config_or_panic("config root");
     #[cfg(not(test))]
-    let root = dirs::config_dir().context("OS config dir unavailable")?.join("shardx-launcher");
+    let root = match crate::portable::sub("config") {
+        Some(p) => p,
+        None => dirs::config_dir().context("OS config dir unavailable")?.join("shardx-launcher"),
+    };
     std::fs::create_dir_all(&root)?;
     Ok(root)
 }
@@ -25,7 +29,10 @@ pub fn local_root() -> Result<PathBuf> {
     #[cfg(test)]
     let root = test_config_or_panic("local root").join("local");
     #[cfg(not(test))]
-    let root = dirs::data_local_dir().context("OS local data dir unavailable")?.join("shardx-launcher");
+    let root = match crate::portable::sub("local") {
+        Some(p) => p,
+        None => dirs::data_local_dir().context("OS local data dir unavailable")?.join("shardx-launcher"),
+    };
     std::fs::create_dir_all(&root)?;
     Ok(root)
 }

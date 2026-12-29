@@ -381,6 +381,7 @@
   "dataRootCard.phaseScan": "Поиск данных для перемещения…",
   "dataRootCard.phaseVerify": "Проверка, что все файлы на месте…",
   "dataRootCard.pickFolderTitle": "Где хранить профили?",
+  "dataRootCard.portable": "Это переносная версия: настройки, профили и браузер хранятся в «{dir}». Перемещайте или копируйте эту папку вместе с лаунчером, чтобы взять всё с собой.",
   "dataRootCard.reveal": "Открыть папку",
   "deleteAllData.backupTitle": "Резервная копия старых данных",
   "deleteAllData.button": "Удалить все данные",

@@ -186,6 +186,15 @@ impl Tracker {
                 }
                 local => {
                     after_exit(&profile_id, &local, started_at.elapsed().as_millis() as u64);
+                    // A portable launcher's profile keeps a copy of its cookies another computer takes back (#168).
+                    if matches!(local, ExitHook::Local) && crate::space::carry::wanted() {
+                        let (id, at) = (profile_id.clone(), udd.clone());
+                        match tokio::task::spawn_blocking(move || crate::space::carry::keep(&at)).await {
+                            Ok(Ok(_)) => {}
+                            Ok(Err(e)) => eprintln!("[launcher] {id}: portable copy of its cookies not written: {e:#}"),
+                            Err(e) => eprintln!("[launcher] {id}: portable copy of its cookies stopped: {e}"),
+                        }
+                    }
                 }
             }
         });

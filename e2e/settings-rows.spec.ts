@@ -107,3 +107,16 @@ test("a long data path keeps its end in view (TYPE-07)", async ({ page }) => {
   // In view, not only in the text: nothing is cut off at the end.
   expect(await path.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+// #168: a portable launcher keeps its data in its own folder, which moves with it.
+test("a portable launcher says where everything is and offers no move", async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { __shardxMockPortable: string }).__shardxMockPortable = "E:/ShardBrowser/ShardBrowserData"; });
+  await openApp(page, { section: "settings" });
+  await page.getByRole("tab", { name: "Storage" }).click();
+  await expect(panel(page).locator("[data-portable]")).toHaveText(
+    "This launcher is portable: settings, profiles and the browser are kept in “E:/ShardBrowser/ShardBrowserData”. Move or copy that folder with the launcher to take everything along.",
+  );
+  await expect(panel(page).locator("[data-data-path]")).toHaveAttribute("aria-label", "E:/ShardBrowser/ShardBrowserData/config");
+  await expect(panel(page).getByRole("button", { name: "Change" })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Open folder" })).toBeVisible();
+});

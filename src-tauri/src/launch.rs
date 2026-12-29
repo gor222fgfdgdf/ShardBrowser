@@ -608,6 +608,16 @@ async fn launch_using_inner(
             // An extension swap is waited out; none starts until the browser is tracked.
             _held = Some(extensions::begin_launch(profile_id).await?);
             let mut input = launch_input(&start, cookies.as_ref(), opts.password)?;
+            // Carried from a computer whose key does not open here: its cookies back from its copy (#168).
+            if matches!(input.exit, ExitHook::Local) && crate::space::carry::wanted() {
+                let udd = input.udd.clone();
+                match tokio::task::spawn_blocking(move || crate::space::carry::restore(&udd)).await {
+                    Ok(Ok(Some(r))) => eprintln!("[launcher] {profile_id}: from another computer: {} cookies and {} passwords taken back", r.cookies, r.logins),
+                    Ok(Ok(None)) => {}
+                    Ok(Err(e)) => eprintln!("[launcher] {profile_id}: cookies not taken back from its portable copy: {e:#}"),
+                    Err(e) => eprintln!("[launcher] {profile_id}: taking its cookies back stopped: {e}"),
+                }
+            }
             // Synced: under the lease of the person's space, its session brought up to date.
             // A protected profile is never synced: its data leaves this machine only sealed.
             if !matches!(input.exit, ExitHook::Sealed(_)) {

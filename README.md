@@ -493,6 +493,37 @@ library (~780 KB) from our CDN, places everything under
 
 and you're ready to bind a proxy and launch your first profile.
 
+### Portable mode
+
+To keep the launcher, the browser and every profile in one folder you can
+carry (a USB drive, another folder, another computer), create a folder named
+`ShardBrowserData` next to the launcher before starting it:
+
+* **Windows:** next to `ShardBrowser Launcher.exe`
+* **macOS:** next to `ShardBrowser Launcher.app`
+* **Linux:** next to the `.AppImage` file
+
+Everything then goes into it: settings and proxies (`config/`), profiles and
+their browser data, the downloaded browser (`runtime/`), caches and logs
+(`local/`) and, on Windows, the window's own storage (`webview/`). Set
+`SHARDX_PORTABLE_DIR` to use any other folder instead; a relative path is
+taken from the launcher's folder. *Settings > Storage* shows the folder, and
+the data cannot be moved out of it from there.
+
+Windows seals cookies and saved passwords with a key that only the Windows
+account and computer that made it can open. So that a profile carried to
+another computer stays signed in, a portable launcher on Windows writes a
+copy of each profile's cookies and saved passwords next to its browser data
+whenever its browser closes (`ShardBrowser portable cookies.json`), and
+takes them back from that copy the first time the profile starts where the
+key doesn't open. That copy is not encrypted: whoever has the folder has the
+accounts in it, as with any browser carried on a drive. On macOS and Linux
+the browser data moves as it is.
+
+On Linux, an AppImage can also keep everything else it writes beside itself
+with AppImage's own `--appimage-portable-home` and
+`--appimage-portable-config`.
+
 ---
 
 ## Usage

@@ -74,12 +74,7 @@ const KEEP: &[&str] = &[
 const NOT_INSIDE: &[&str] = &["CacheStorage", "Cache", "Code Cache", "GPUCache"];
 
 /// The cookie store as this OS encrypts it: taken raw only by the same OS.
-const RAW_COOKIES: &[&str] = &[
-    "Default/Cookies",
-    "Default/Cookies-journal",
-    "Default/Network/Cookies",
-    "Default/Network/Cookies-journal",
-];
+use cookies::RAW_COOKIES;
 
 /// Site storage left out first, an origin at a time, when a session is past its budget.
 const BULKY: &[&str] = &[
