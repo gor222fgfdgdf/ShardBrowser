@@ -61,7 +61,9 @@ export function ProfileDisplayMenu() {
             { value: "created-desc", label: t("profileFilterBar.orderNewest") },
             { value: "created-asc", label: t("profileFilterBar.orderOldest") },
             { value: "launched-desc", label: t("profileFilterBar.orderLaunched") },
+            { value: "launched-asc", label: t("profileFilterBar.orderLaunchedAsc") },
             { value: "runtime-desc", label: t("profileFilterBar.orderRuntime") },
+            { value: "runtime-asc", label: t("profileFilterBar.orderRuntimeAsc") },
             { value: "status", label: t("profileFilterBar.orderStatus") },
           ]}
         />

@@ -10,7 +10,7 @@ const WINDOWS_UA =
 const load = (lang: string) => JSON.parse(readFileSync(new URL(`../src/shared/i18n/locales/${lang}.json`, import.meta.url), "utf8")) as Record<string, string>;
 const EN = load("en");
 
-const PROFILE_SORTS = ["orderAdded", "orderNameAsc", "orderNameDesc", "orderNewest", "orderOldest", "orderLaunched", "orderRuntime", "orderStatus"]
+const PROFILE_SORTS = ["orderAdded", "orderNameAsc", "orderNameDesc", "orderNewest", "orderOldest", "orderLaunched", "orderLaunchedAsc", "orderRuntime", "orderRuntimeAsc", "orderStatus"]
   .map((k) => EN[`profileFilterBar.${k}`]);
 const PROXY_SORTS = [EN["profileFilterBar.orderAdded"], ...["orderName", "orderLatency", "orderTested", "orderProfiles"].map((k) => EN[`proxyDisplay.${k}`])];
 

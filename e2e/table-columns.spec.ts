@@ -157,6 +157,53 @@ test("a column's order sets the list's; a hidden sort column keeps the order, an
   await expect(title(page, "Created")).toHaveAttribute("aria-sort", "ascending");
 });
 
+test("a click on a title takes its column's orders in turn, then the list's own again; a drag or the edge never sorts (#255)", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openApp(page);
+  const order = async () => {
+    await page.getByRole("button", { name: "Display" }).click();
+    const text = await page.getByRole("dialog", { name: "Display" }).getByRole("combobox", { name: "Order" }).textContent();
+    await page.keyboard.press("Escape");
+    return text?.trim();
+  };
+  const click = async (name: string) => {
+    const b = (await title(page, name).boundingBox())!;
+    await page.mouse.click(b.x + 8, b.y + b.height / 2);
+  };
+  await click("Name");
+  await expect(title(page, "Name")).toHaveAttribute("aria-sort", "ascending");
+  expect(await order()).toBe("Name, A to Z");
+  await click("Name");
+  await expect(title(page, "Name")).toHaveAttribute("aria-sort", "descending");
+  await click("Name");
+  await expect(header(page).locator("[aria-sort]")).toHaveCount(0);
+  expect(await order()).toBe("As added");
+  // Last run and Run time go both ways, most recent and most used first.
+  if (await title(page, "Last run").count() === 0) {
+    await header(page).getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Last run" }).click();
+    await page.keyboard.press("Escape");
+  }
+  await click("Last run");
+  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "descending");
+  await click("Last run");
+  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
+  expect(await order()).toBe("Least recently run");
+  // A column with no order of its own sorts nothing.
+  await click("Folder");
+  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
+  // Dragging a title moves it and keeps the order; so does a click on its edge.
+  const from = (await title(page, "Last run").boundingBox())!;
+  const to = (await title(page, "Status").boundingBox())!;
+  await page.mouse.move(from.x + 8, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 4, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
+  await title(page, "Last run").getByRole("separator").click();
+  await expect(title(page, "Last run")).toHaveAttribute("aria-sort", "ascending");
+});
+
 test("keys pressed on a header control never act on a row (Review Focus 4)", async ({ page }) => {
   await openApp(page);
   // Etsy craft shop is the active row, the one the list keys act on.

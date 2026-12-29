@@ -184,6 +184,12 @@ export function useListLayout<Id extends string, Row>({ storageKey, defs, items,
         onSelect: () => save({ ...saved, sort: { id, dir } }),
       }))
       : []),
+    // Ascending, descending, then the list's own order.
+    next: (id) => {
+      if (!byId.get(id)?.compare) return;
+      const dir = saved.sort?.id === id ? saved.sort.dir : undefined;
+      save({ ...saved, sort: dir === undefined ? { id, dir: "ascending" } : dir === "ascending" ? { id, dir: "descending" } : null });
+    },
   };
 
   const columns = useMemo(

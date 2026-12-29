@@ -80,7 +80,9 @@ export type ProfileSort =
   | "created-desc"
   | "created-asc"
   | "launched-desc"
+  | "launched-asc"
   | "runtime-desc"
+  | "runtime-asc"
   | "status";
 
 const SORT_KEY = "shardx.profiles.sort";
@@ -136,10 +138,10 @@ export function sortProfiles(
   list: ProfileMeta[],
   sort: ProfileSort,
   /** Running (and starting — the store marks a launch running at once)
-   *  profile ids, for `sort === "status"` and `"runtime-desc"`: each value
+   *  profile ids, for `sort === "status"` and the run time orders: each value
    *  is the run's start time, ms. */
   running: Record<string, number> = {},
-  /** For `"runtime-desc"`: added to a running profile's stored total, the
+  /** For the run time orders: added to a running profile's stored total, the
    *  same running session the Run time cell adds (Batch A review, Minor 3). */
   now: number = Date.now(),
 ): ProfileMeta[] {
@@ -174,7 +176,12 @@ function sortGroup(list: ProfileMeta[], sort: ProfileSort, running: Record<strin
     case "launched-desc":
       out.sort((a, b) => byDate(a.last_launched_at, b.last_launched_at, true));
       break;
-    case "runtime-desc": {
+    // Run longest ago first; never run stays last, as in every date order.
+    case "launched-asc":
+      out.sort((a, b) => byDate(a.last_launched_at, b.last_launched_at, false));
+      break;
+    case "runtime-desc":
+    case "runtime-asc": {
       // The same value the Run time cell shows: the stored total, plus the
       // running session so far for a profile that is running now.
       const total = (p: ProfileMeta) => {
@@ -182,7 +189,7 @@ function sortGroup(list: ProfileMeta[], sort: ProfileSort, running: Record<strin
         const live = since !== undefined && Number.isFinite(since) ? Math.max(0, now - since) : 0;
         return p.total_runtime_ms + live;
       };
-      out.sort((a, b) => total(b) - total(a));
+      out.sort(sort === "runtime-desc" ? (a, b) => total(b) - total(a) : (a, b) => total(a) - total(b));
       break;
     }
     case "status":

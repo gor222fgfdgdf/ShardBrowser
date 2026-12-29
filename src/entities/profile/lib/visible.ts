@@ -37,16 +37,19 @@ export type Visible = {
  *  changes nothing here (PERF-01). */
 export const NO_RUNNING: Record<string, number> = {};
 
-/** Whether the query reads the running state: a status filter, and the two
- *  orders that sort by it (Status, and Most run time's live session on top
- *  of the stored total). */
-export const needsRunning = (filters: ProfileFilters, sort: ProfileSort) =>
-  filters.status !== "all" || sort === "status" || sort === "runtime-desc";
+/** The orders by run time, either way: each adds the live session to the stored total. */
+const byRunTime = (sort: ProfileSort) => sort === "runtime-desc" || sort === "runtime-asc";
 
-/** Whether the query reads the clock: Most run time adds the live session,
- *  the Last run filter compares with now. */
+/** Whether the query reads the running state: a status filter, and the
+ *  orders that sort by it (Status, and the run time orders' live session on
+ *  top of the stored total). */
+export const needsRunning = (filters: ProfileFilters, sort: ProfileSort) =>
+  filters.status !== "all" || sort === "status" || byRunTime(sort);
+
+/** Whether the query reads the clock: the run time orders add the live
+ *  session, the Last run filter compares with now. */
 export const readsClock = (filters: ProfileFilters, sort: ProfileSort) =>
-  sort === "runtime-desc" || filters.lastRun !== "any";
+  byRunTime(sort) || filters.lastRun !== "any";
 
 /** The minute a query reads the clock at, or 0 when it does not. */
 const clockOf = (i: Pick<VisibleInputs, "sort" | "filters" | "now">) =>
@@ -74,8 +77,8 @@ export function computeVisible(inputs: VisibleInputs): Visible {
     return answers[0].out;
   }
   const { profiles, sort, tags, byProfile, now } = inputs;
-  const running = sort === "status" || sort === "runtime-desc" ? inputs.running : null;
-  const clock = sort === "runtime-desc" ? Math.floor(now / 60_000) : 0;
+  const running = sort === "status" || byRunTime(sort) ? inputs.running : null;
+  const clock = byRunTime(sort) ? Math.floor(now / 60_000) : 0;
   if (!sorted || sorted.profiles !== profiles || sorted.sort !== sort || sorted.running !== running || sorted.clock !== clock) {
     sorted = { profiles, sort, running, clock, out: sortProfiles(profiles, sort, running ?? NO_RUNNING, now) };
   }

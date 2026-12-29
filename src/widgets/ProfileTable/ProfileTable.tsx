@@ -121,6 +121,13 @@ export function ProfileTable({ loading }: { loading: boolean }) {
     items: (id) => (PROFILE_SORTS[id] ?? []).map((o): MenuItem => ({
       type: "radio", label: o.label(t), checked: o.sort === sort, onSelect: () => setSort(o.sort),
     })),
+    // A column's orders in the order its menu lists them, then "As added".
+    next: (id) => {
+      const orders = PROFILE_SORTS[id] ?? [];
+      if (orders.length === 0) return;
+      const at = orders.findIndex((o) => o.sort === sort);
+      setSort(at === -1 ? orders[0].sort : orders[at + 1]?.sort ?? "added");
+    },
   };
   // One tick a minute for the whole list, so every row's "12 min ago" stays
   // true without a timer of its own: the minute clock the list's order and

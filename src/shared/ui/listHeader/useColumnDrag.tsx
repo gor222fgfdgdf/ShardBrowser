@@ -17,8 +17,10 @@ export function useColumnDrag<Id extends string>({ api, rowRef, onMoved }: {
   api: ColumnsApi<Id>;
   rowRef: React.RefObject<HTMLElement | null>;
   onMoved: (next: ColumnSet<Id>, id: Id) => void;
-}): { start: (e: React.PointerEvent<HTMLElement>, id: Id, title: string) => void; dragging: Id | null; node: ReactNode } {
+}): { start: (e: React.PointerEvent<HTMLElement>, id: Id, title: string) => void; dragging: Id | null; dragged: () => boolean; node: ReactNode } {
   const [drag, setDrag] = useState<Drag<Id> | null>(null);
+  // Whether the last press on a title became a drag: the click that follows a drag is no sort.
+  const draggedRef = useRef(false);
   // A gesture that loses its element (the title unmounts mid-drag: the
   // list's section is left, the column itself was hidden from elsewhere)
   // never gets a pointerup: `lostpointercapture` and this unmount cleanup
@@ -43,6 +45,7 @@ export function useColumnDrag<Id extends string>({ api, rowRef, onMoved }: {
     const rectOf = (node: HTMLElement) => rectToLayout(node.getBoundingClientRect(), k);
     const movable = new Set(api.defs.filter((d) => d.movable).map((d) => d.id));
     let moving = false;
+    draggedRef.current = false;
     let before: Id | null | undefined;
     // Every move and the let-go reach the title, wherever the pointer goes.
     el.setPointerCapture(pointer);
@@ -81,6 +84,7 @@ export function useColumnDrag<Id extends string>({ api, rowRef, onMoved }: {
       endRef.current = null;
       if (el.hasPointerCapture(pointer)) el.releasePointerCapture(pointer);
       delete document.documentElement.dataset.columnGesture;
+      draggedRef.current = moving;
       setDrag(null);
       if (!keep || !moving || before === undefined) return;
       const next = placeBefore(api.defs, api.set, id, before);
@@ -134,5 +138,5 @@ export function useColumnDrag<Id extends string>({ api, rowRef, onMoved }: {
       </Portal>
     </>
   );
-  return { start, dragging: drag?.id ?? null, node };
+  return { start, dragging: drag?.id ?? null, dragged: () => draggedRef.current, node };
 }

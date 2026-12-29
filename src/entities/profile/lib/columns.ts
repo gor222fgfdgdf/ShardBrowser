@@ -134,12 +134,18 @@ export const PROFILE_SORTS: Partial<Record<ProfileColumnId, { sort: ProfileSort;
     { sort: "name-desc", dir: "descending", label: (t) => t("profileFilterBar.orderNameDesc") },
   ],
   status: [{ sort: "status", dir: "other", label: (t) => t("profileFilterBar.orderStatus") }],
-  lastRun: [{ sort: "launched-desc", dir: "descending", label: (t) => t("profileFilterBar.orderLaunched") }],
+  lastRun: [
+    { sort: "launched-desc", dir: "descending", label: (t) => t("profileFilterBar.orderLaunched") },
+    { sort: "launched-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderLaunchedAsc") },
+  ],
   created: [
     { sort: "created-desc", dir: "descending", label: (t) => t("profileFilterBar.orderNewest") },
     { sort: "created-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderOldest") },
   ],
-  runTime: [{ sort: "runtime-desc", dir: "descending", label: (t) => t("profileFilterBar.orderRuntime") }],
+  runTime: [
+    { sort: "runtime-desc", dir: "descending", label: (t) => t("profileFilterBar.orderRuntime") },
+    { sort: "runtime-asc", dir: "ascending", label: (t) => t("profileFilterBar.orderRuntimeAsc") },
+  ],
 };
 
 /** Cells edited in place from the row (owner feature 2026-09-26). Name is

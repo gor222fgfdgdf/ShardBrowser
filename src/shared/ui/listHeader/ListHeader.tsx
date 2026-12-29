@@ -20,6 +20,9 @@ export type ColumnSort<Id extends string> = {
   of: (id: Id) => "ascending" | "descending" | "other" | undefined;
   /** The orders a column offers in its menu (radio items). */
   items: (id: Id) => MenuItem[];
+  /** A click on a column's title (#255): its next order, and past its last
+   *  the list's own order again. Its menu still offers every order. */
+  next?: (id: Id) => void;
 };
 
 type Opened<Id extends string> = {
@@ -274,6 +277,12 @@ export function ListHeader<Id extends string>({ api, layout, listRef, wrapRef, l
               // Named by its title alone: the edge inside it has its own name.
               aria-labelledby={`${uid}-${id}`}
               onPointerDown={byId.get(id)!.movable ? (e) => drag.start(e, id, titleOf(id)) : undefined}
+              onClick={sort?.next && (sort.items(id).length > 0) ? (e) => {
+                // Not after a drag of the title, nor from its edge, which resizes.
+                if (e.button !== 0 || drag.dragged()) return;
+                if (e.target instanceof Element && e.target.closest("[role='separator']")) return;
+                sort.next!(id);
+              } : undefined}
               className={cn(
                 "relative flex h-full min-w-0 items-center gap-1",
                 // Name can't move: it stays pinned while the list scrolls sideways.
