@@ -422,6 +422,14 @@ paths:
                     is not a switch, and switches for the proxy, remote
                     debugging, the data folder, extensions, the fingerprint,
                     or running a program.
+                urls:
+                  type: array
+                  items: { type: string, format: uri }
+                  example: ["https://example.com"]
+                  description: |
+                    Pages for this start to open, each in a tab of its own, with no
+                    CDP client needed to open them. Only http and https addresses
+                    with a host; anything else is refused with 400.
       responses:
         "200":
           description: Launched.
@@ -443,7 +451,7 @@ paths:
                     description: >
                       Why `cdp` is null, when it is. Absent otherwise.
         "400":
-          description: A `launch_args` entry or `headless` value that is not allowed.
+          description: A `launch_args` or `urls` entry, or a `headless` value, that is not allowed.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

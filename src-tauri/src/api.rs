@@ -688,6 +688,9 @@ struct StartReq {
     /// Browser switches for this start only (#272).
     #[serde(default)]
     launch_args: Vec<String>,
+    /// Pages for this start to open (#256).
+    #[serde(default)]
+    urls: Vec<String>,
 }
 
 /// `headless` as sent: absent/null/false, true, or "light".
@@ -701,14 +704,16 @@ fn look_of(body: &StartReq) -> Result<crate::launch::Look, String> {
     Ok(crate::launch::Look { headless, light, lean: body.lean })
 }
 
-/// Launch with CDP; body `{ "headless": true | "light", "lean": true, "password": "…", "launch_args": ["--x"] }`, all optional.
+/// Launch with CDP; body `{ "headless": true | "light", "lean": true, "password": "…", "launch_args": ["--x"], "urls": ["https://…"] }`, all optional.
 async fn start_profile(Path(id): Path<String>, body: Option<Json<StartReq>>) -> ApiResult {
     let Json(body) = body.unwrap_or_default();
     let look = look_of(&body).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     if let Some(arg) = crate::launch::refused_start_arg(&body.launch_args) {
         return Err(err(StatusCode::BAD_REQUEST, format!("launch_args: {arg:?} is not allowed")));
     }
-    let outcome = crate::launch::launch_profile_unlocked(&id, true, look, 0, "", body.password.as_deref(), &body.launch_args, crate::launch::ProxyTls::Unattended)
+    let urls = crate::launch::start_urls(&body.urls)
+        .map_err(|u| err(StatusCode::BAD_REQUEST, format!("urls: {u:?} is not an http or https address")))?;
+    let outcome = crate::launch::launch_profile_unlocked(&id, true, look, 0, "", body.password.as_deref(), &body.launch_args, &urls, crate::launch::ProxyTls::Unattended)
         .await
         .map_err(fail_locked(StatusCode::INTERNAL_SERVER_ERROR))?;
     let headless = if look.light { json!("light") } else { json!(look.headless) };

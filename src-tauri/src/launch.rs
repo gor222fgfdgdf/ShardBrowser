@@ -440,6 +440,22 @@ pub fn refused_start_arg(args: &[String]) -> Option<&str> {
     })
 }
 
+/// The pages a start opens (#256), as the browser is given them: each an http
+/// or https address with a host, written out in full. Anything else is refused
+/// with the entry that is not one, so no start can pass a switch or open a file.
+pub fn start_urls(urls: &[String]) -> Result<Vec<String>, &str> {
+    urls.iter()
+        .map(|u| {
+            url::Url::parse(u)
+                .ok()
+                .filter(|p| matches!(p.scheme(), "http" | "https") && p.host_str().is_some_and(|h| !h.is_empty()))
+                .filter(|_| u.trim() == u.as_str() && !u.chars().any(char::is_control))
+                .map(String::from)
+                .ok_or(u.as_str())
+        })
+        .collect()
+}
+
 /// How a start shows itself: a window (lean or not), headless, or light headless.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
@@ -467,6 +483,8 @@ struct LaunchOpts<'a> {
     password: Option<&'a str>,
     /// Switches for this start only, after the ones in Settings (#272).
     args: &'a [String],
+    /// Pages for this start to open, after every switch (#256).
+    urls: &'a [String],
     /// TLS to an HTTP proxy that takes it: asked, answered, or no one to ask.
     proxy_tls: ProxyTls,
 }
@@ -507,7 +525,7 @@ pub async fn launch_for_run(
     bus_port: u16,
     bus_token: &str,
 ) -> Result<LaunchOutcome> {
-    let opts = LaunchOpts { enable_cdp: true, headless: false, light: false, lean: None, sync_group: None, bus_port, bus_token, space: Some(space), password: None, args: &[], proxy_tls: ProxyTls::Unattended };
+    let opts = LaunchOpts { enable_cdp: true, headless: false, light: false, lean: None, sync_group: None, bus_port, bus_token, space: Some(space), password: None, args: &[], urls: &[], proxy_tls: ProxyTls::Unattended };
     launch_using(resolve_binary, profile_id, &opts).await
 }
 
@@ -526,10 +544,11 @@ pub async fn launch_profile_unlocked(
     bus_token: &str,
     password: Option<&str>,
     args: &[String],
+    urls: &[String],
     proxy_tls: ProxyTls,
 ) -> Result<LaunchOutcome> {
     let (headless, light, lean) = (look.headless, look.light, look.lean);
-    let opts = LaunchOpts { enable_cdp, headless, light, lean, sync_group: None, bus_port, bus_token, space: None, password, args, proxy_tls };
+    let opts = LaunchOpts { enable_cdp, headless, light, lean, sync_group: None, bus_port, bus_token, space: None, password, args, urls, proxy_tls };
     launch_using(resolve_binary, profile_id, &opts).await
 }
 
@@ -556,7 +575,7 @@ pub async fn launch_profile_synced_as(
     bus_token: &str,
     proxy_tls: ProxyTls,
 ) -> Result<LaunchOutcome> {
-    let opts = LaunchOpts { enable_cdp, headless, light: false, lean: None, sync_group, bus_port, bus_token, space: None, password: None, args: &[], proxy_tls };
+    let opts = LaunchOpts { enable_cdp, headless, light: false, lean: None, sync_group, bus_port, bus_token, space: None, password: None, args: &[], urls: &[], proxy_tls };
     launch_using(resolve_binary, profile_id, &opts).await
 }
 
@@ -671,7 +690,7 @@ async fn team_input(team: &str, start: &Granted<Start>, cdp: Option<&Granted<Coo
 /// A launch with an engine of the test's own.
 #[cfg(test)]
 pub(crate) async fn launch_with(engine: PathBuf, profile_id: &str, enable_cdp: bool) -> Result<LaunchOutcome> {
-    let opts = LaunchOpts { enable_cdp, headless: false, light: false, lean: None, sync_group: None, bus_port: 0, bus_token: "", space: None, password: None, args: &[], proxy_tls: ProxyTls::Unattended };
+    let opts = LaunchOpts { enable_cdp, headless: false, light: false, lean: None, sync_group: None, bus_port: 0, bus_token: "", space: None, password: None, args: &[], urls: &[], proxy_tls: ProxyTls::Unattended };
     launch_using(|| Ok(engine), profile_id, &opts).await
 }
 
@@ -1404,6 +1423,8 @@ fn command_line(
 
     // Operator's own switches, last so they win a repeat.
     args.extend(extra);
+    // The pages to open: after every switch, so none can be read as one.
+    args.extend(opts.urls.iter().cloned());
     args
 }
 
@@ -2303,7 +2324,7 @@ mod tests {
         assert!(!argv(&p, &refused, &lean_set).iter().any(|a| a == "--shardx-lean"));
     }
 
-    const UI: LaunchOpts = LaunchOpts { enable_cdp: false, headless: false, light: false, lean: None, sync_group: None, bus_port: 4242, bus_token: "tok", space: None, password: None, args: &[], proxy_tls: ProxyTls::Unattended };
+    const UI: LaunchOpts = LaunchOpts { enable_cdp: false, headless: false, light: false, lean: None, sync_group: None, bus_port: 4242, bus_token: "tok", space: None, password: None, args: &[], urls: &[], proxy_tls: ProxyTls::Unattended };
 
     /// What the engine was started with before the launch was split up, for
     /// an ordinary profile started from the list. It must not move.
@@ -2356,7 +2377,7 @@ mod tests {
                          "username": "u s", "password": "p@ss" })),
         );
         p.cdp = true;
-        let opts = LaunchOpts { enable_cdp: true, headless: true, light: false, lean: None, sync_group: Some("grp"), bus_port: 4243, bus_token: "tok2", space: None, password: None, args: &[], proxy_tls: ProxyTls::Unattended };
+        let opts = LaunchOpts { enable_cdp: true, headless: true, light: false, lean: None, sync_group: Some("grp"), bus_port: 4243, bus_token: "tok2", space: None, password: None, args: &[], urls: &[], proxy_tls: ProxyTls::Unattended };
         let s = crate::settings::Settings { extra_args: "--lang=de".into(), ..settings() };
         let human_type = format!("--shardx-human-type-key={}", crate::settings::default_human_type_hotkey());
         assert_eq!(
@@ -2519,6 +2540,33 @@ mod tests {
             "--lang=pl\n",
         ] {
             assert_eq!(super::refused_start_arg(&["--disable-gpu".into(), bad.into()]), Some(bad));
+        }
+    }
+
+    /// #256: a start's own pages open after every switch, written out in full, and
+    /// nothing but an http or https address is taken for one.
+    #[test]
+    fn a_start_opens_its_own_pages() {
+        let p = input(json!({ "_meta": { "id": "p6" } }), None);
+        let s = crate::settings::Settings { extra_args: "--lang=de".into(), ..settings() };
+        let own = ["--lang=pl".to_string()];
+        let urls = super::start_urls(&["https://example.com".into(), "http://Example.org/a b?q=1".into()]).unwrap();
+        assert_eq!(urls, ["https://example.com/", "http://example.org/a%20b?q=1"]);
+        let args = argv(&p, &LaunchOpts { args: &own, urls: &urls, ..UI }, &s);
+        assert_eq!(args[args.len() - 4..], ["--lang=de", "--lang=pl", "https://example.com/", "http://example.org/a%20b?q=1"]);
+        assert_eq!(super::start_urls(&[]), Ok(vec![]));
+        for bad in [
+            "--no-sandbox",
+            "example.com",
+            "file:///etc/passwd",
+            "chrome://settings",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "https://",
+            " https://example.com",
+            "https://example.com\n",
+        ] {
+            assert_eq!(super::start_urls(&["https://ok.example".into(), bad.into()]), Err(bad));
         }
     }
 
